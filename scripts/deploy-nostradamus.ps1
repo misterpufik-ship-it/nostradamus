@@ -36,7 +36,7 @@ if (!$IncludeHomepageData) {
     $excludeArgs += @("--exclude", "admin/data/homepage.json")
     Write-Host "Skipping admin/data/homepage.json (live CMS data stays on server)."
 }
-Write-Host "Syncing site services including list/. Never wiping /obuchenie/ — deploy without --delete."
+Write-Host "Syncing site services including list/. Deploy without --delete to keep /obuchenie/."
 
 # Build remote rsync command WITHOUT --delete to avoid wiping /obuchenie
 $excludeRemote = ($excludeArgs | ForEach-Object { $_ }) -join " "
