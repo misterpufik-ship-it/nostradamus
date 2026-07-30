@@ -15,6 +15,7 @@ C:\Users\mrpuf\OneDrive\Рабочий стол\X-Active
 | URL | Локальный путь |
 |-----|----------------|
 | https://nostradamus-1503.ru/ | `deploy/nostradamus-1503.ru/public_html/` |
+| https://nostradamus-1503.ru/list/ | `list/` → `deploy/.../public_html/list/` |
 | https://nostradamus-1503.ru/obuchenie/ | `obuchenie/site/` |
 | https://nostradamus-1503.ru/admin/ | `deploy/.../public_html/admin/` |
 | Конструктор уроков | `obuchenie/lesson_builder/` |
@@ -25,7 +26,8 @@ C:\Users\mrpuf\OneDrive\Рабочий стол\X-Active
 2. Не коммитить секреты: `users.json`, `auth.php`, `db.php`.
 3. После завершённых правок — commit, push, deploy (см. `.cursor/rules/commit-push-deploy.mdc`).
 4. Учебный центр и конструктор — только в `obuchenie/`.
-5. Главная и сервисы (sklad, inventa, cdek…) — в `deploy/nostradamus-1503.ru/public_html/` и зеркалах в корне (`inventa/`, `cdek/`…).
+5. Главная и сервисы (sklad, inventa, cdek, list…) — в `deploy/nostradamus-1503.ru/public_html/` и зеркалах в корне (`inventa/`, `cdek/`, `list/`…).
+6. Деплой главной/сервисов: `scripts/deploy-nostradamus.ps1` (без `--delete`, чтобы не сносить `/obuchenie/`).
 
 ## Локальный запуск
 

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nostradamus | Лист сборки</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <main class="page" id="list-app">
+      <section class="panel">
+        <header class="panel-header">
+          <a class="back-link" href="../">← Сервисы</a>
+          <p class="eyebrow">Nostradamus</p>
+          <h1>Лист сборки</h1>
+          <p class="lead">
+            Загрузите PDF «Лист сборки» из кабинета Wildberries. Конвертер соберёт Excel для печати Pantum:
+            дата, организация, склад, товары со штрихкодами и количеством. В колонке «Фото» можно писать номер короба.
+          </p>
+        </header>
+
+        <div class="workspace">
+          <label class="dropzone" id="list-dropzone" for="list-file">
+            <strong>Перетащите PDF сюда</strong>
+            <span>или нажмите, чтобы выбрать лист сборки</span>
+            <input id="list-file" type="file" accept="application/pdf,.pdf" hidden />
+          </label>
+
+          <div class="actions">
+            <button class="btn btn-primary" id="list-process" type="button" disabled>Конвертировать</button>
+            <button class="btn btn-secondary" id="list-download" type="button" disabled>Скачать Excel</button>
+            <button class="btn btn-secondary" id="list-print" type="button" disabled>Печать</button>
+          </div>
+
+          <p class="status" id="list-status" data-tone="info">Загрузите PDF листа сборки из WB.</p>
+          <div class="preview" id="list-preview"></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script type="module" src="js/list.js"></script>
+  </body>
+</html>

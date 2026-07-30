@@ -29,7 +29,6 @@ scp -i $IdentityFile -o BatchMode=yes -r "${Source}\*" "${Remote}:$RemoteDir/"
 
 $excludeArgs = @(
     "--exclude", "obuchenie",
-    "--exclude", "list",
     "--exclude", "admin/uploads",
     "--exclude", "admin/config/auth.php"
 )
@@ -37,9 +36,9 @@ if (!$IncludeHomepageData) {
     $excludeArgs += @("--exclude", "admin/data/homepage.json")
     Write-Host "Skipping admin/data/homepage.json (live CMS data stays on server)."
 }
-Write-Host "Never deleting sibling dirs (obuchenie/, list/) — deploy without --delete."
+Write-Host "Syncing site services including list/. Never wiping /obuchenie/ — deploy without --delete."
 
-# Build remote rsync command WITHOUT --delete to avoid wiping /obuchenie and /list
+# Build remote rsync command WITHOUT --delete to avoid wiping /obuchenie
 $excludeRemote = ($excludeArgs | ForEach-Object { $_ }) -join " "
 $remoteCmd = @(
     "chown -R deploy:deploy $RemoteDir",
