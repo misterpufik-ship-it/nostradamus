@@ -30,6 +30,7 @@ scp -i $IdentityFile -o BatchMode=yes -r "${Source}\*" "${Remote}:$RemoteDir/"
 $excludeArgs = @(
     "--exclude", "obuchenie",
     "--exclude", "health",
+    "--exclude", "ozon",
     "--exclude", "admin/uploads",
     "--exclude", "admin/config/auth.php"
 )
@@ -37,7 +38,7 @@ if (!$IncludeHomepageData) {
     $excludeArgs += @("--exclude", "admin/data/homepage.json")
     Write-Host "Skipping admin/data/homepage.json (live CMS data stays on server)."
 }
-Write-Host "Syncing site services including list/. Deploy without --delete to keep /obuchenie/ and /health/."
+Write-Host "Syncing site services including list/. Deploy without --delete to keep /obuchenie/, /health/ and /ozon/."
 
 # Build remote rsync command WITHOUT --delete to avoid wiping /obuchenie
 $excludeRemote = ($excludeArgs | ForEach-Object { $_ }) -join " "

@@ -23,6 +23,12 @@
       "accent": false
     },
     {
+      "id": "ozon",
+      "label": "Ozon",
+      "href": "ozon/",
+      "accent": false
+    },
+    {
       "id": "list",
       "label": "Лист сборки",
       "href": "list/",

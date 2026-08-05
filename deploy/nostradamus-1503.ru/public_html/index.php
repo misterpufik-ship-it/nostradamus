@@ -28,6 +28,7 @@ function default_homepage_config(): array
         ],
         'services' => [
             ['id' => 'obuchenie', 'label' => 'Учебный центр', 'href' => 'obuchenie/', 'accent' => false],
+            ['id' => 'ozon', 'label' => 'Ozon', 'href' => 'ozon/', 'accent' => false],
             ['id' => 'list', 'label' => 'Лист сборки', 'href' => 'list/', 'accent' => false],
             ['id' => 'sklad', 'label' => 'Учет времени', 'href' => 'sklad/', 'accent' => true],
             ['id' => 'cdek', 'label' => 'Сортировка СДЭК', 'href' => 'cdek/', 'accent' => false],
@@ -97,6 +98,7 @@ function service_icon_svg(string $id): string
 {
     $icons = [
         'obuchenie' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /><path d="M8 7h8M8 11h8" />',
+        'ozon' => '<path d="m3 7 9-4 9 4-9 4-9-4z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" />',
         'list' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2" />',
         'sklad' => '<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />',
         'cdek' => '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><path d="M3.3 7.3 12 12l8.7-4.7M12 22V12" />',
