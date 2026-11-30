@@ -4,6 +4,10 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli' || $argc !== 2) {
     exit(1);
 }
+if (PHP_VERSION_ID < 70400) {
+    fwrite(STDERR, "Use PHP 7.4+ (BeGet: /usr/local/bin/php8.3)\n");
+    exit(1);
+}
 $root = realpath($argv[1]);
 if ($root !== '/home/m/mrpuffch/nostradamus-1503.ru/public_html') {
     throw new RuntimeException('Unexpected deployment target');
