@@ -110,6 +110,10 @@ function service_icon_svg(string $id): string
 }
 
 $config = load_homepage_config();
+// Keep the new service visible with existing saved homepage configurations.
+if (!in_array('proverka-kartochek', array_column($config['services'] ?? [], 'id'), true)) {
+    $config['services'][] = ['id' => 'proverka-kartochek', 'label' => 'Проверка карточек', 'href' => 'proverka-kartochek/', 'accent' => false];
+}
 $titleMain = e((string) ($config['title']['main'] ?? ''));
 $titleAccent = e((string) ($config['title']['accent'] ?? ''));
 $subtitle = e((string) ($config['subtitle'] ?? ''));

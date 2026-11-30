@@ -17,6 +17,12 @@
   },
   "services": [
     {
+      "id": "proverka-kartochek",
+      "label": "Проверка карточек",
+      "href": "proverka-kartochek/",
+      "accent": false
+    },
+    {
       "id": "obuchenie",
       "label": "Учебный центр",
       "href": "obuchenie/",
