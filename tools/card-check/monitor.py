@@ -179,6 +179,7 @@ def main():
         if args.index_only:
             report['status'] = 'reference_indexed' if report['reference_index_complete'] else 'indexing_references'
             return 0
+        report['status'] = 'running'
         save()
         own = {('ozon', str(c.get('sku'))) if c['marketplace'] == 'ozon' else ('wb', c['id']) for c in cards}
         query_list = queries(cards) or ['шлем горнолыжный']
