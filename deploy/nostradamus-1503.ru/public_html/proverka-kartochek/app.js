@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 let objects = [], report = null, generation = 0;
 document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('[data-tab]').forEach(b => { b.classList.toggle('active', b === button); b.setAttribute('aria-selected', String(b === button)); });
-  ['check', 'mechanics'].forEach(id => $(id).hidden = id !== button.dataset.tab);
+  ['monitor', 'check', 'mechanics'].forEach(id => $(id).hidden = id !== button.dataset.tab);
 }));
 function resetResults() {
   generation++;

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly reference indexing and rotating marketplace checks
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=120
+Persistent=true
+Unit=nostradamus-card-check.service
+
+[Install]
+WantedBy=timers.target
