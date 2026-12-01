@@ -12,14 +12,22 @@ def finalize(state, result):
         return False
     path = state / 'report.json'
     report = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-    if report.get('finished_at') and report.get('status') not in ('running', 'indexing_references'):
+    indexing = report.get('reference_index_status') == 'running'
+    if not indexing and report.get('finished_at') and report.get('status') not in ('running', 'indexing_references'):
         return False
-    report['status'] = 'error'
-    report['finished_at'] = report['updated_at'] = datetime.now(timezone.utc).isoformat()
-    report.setdefault('errors', []).append('Серверный обход прерван: ' + result)
-    for platform in report.get('platforms', {}).values():
-        if platform.get('status') == 'running':
-            platform['status'] = 'partial'
+    stamp = datetime.now(timezone.utc).isoformat()
+    report['updated_at'] = stamp
+    if indexing:
+        report['reference_index_status'] = 'error'
+        report['reference_index_error'] = 'Индексация прервана: ' + result
+        report['reference_index_finished_at'] = stamp
+    else:
+        report['status'] = 'error'
+        report['finished_at'] = stamp
+        report.setdefault('errors', []).append('Серверный обход прерван: ' + result)
+        for platform in report.get('platforms', {}).values():
+            if platform.get('status') == 'running':
+                platform['status'] = 'partial'
     temporary = state / 'report-finalize.tmp'
     temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     temporary.replace(path)

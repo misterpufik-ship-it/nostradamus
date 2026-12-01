@@ -136,6 +136,13 @@ def main():
               'platforms': {}, 'errors': [], 'last_success_at': prior.get('last_success_at'),
               'coverage_note': 'Ограниченная выборка выдачи; собраны изображения, доступные в DOM галереи. Полнота галереи не гарантируется.',
               'schedule': 'Каждый час: индексация эталонов; каждый запрос проверяется не чаще раза в сутки.'}
+    if args.index_only:
+        # Index maintenance must not replace the last actual browser scan.
+        report = {**prior, 'reference_index_status': 'running', 'reference_index_started_at': now()}
+        report.setdefault('status', 'indexing_references')
+        report.setdefault('source', 'reference_index')
+        report.setdefault('platforms', {})
+        report.setdefault('errors', [])
     def save():
         report['updated_at'] = now()
         report['matches'] = [dict(json.loads(r[0]), first_seen=r[1], last_seen=r[2]) for r in db.execute('SELECT payload,first_seen,last_seen FROM matches ORDER BY last_seen DESC LIMIT 200')]
@@ -161,7 +168,8 @@ def main():
                 photo_cards.setdefault(url, card)
         report['reference_images_total'] = len(photo_cards)
         def index_progress():
-            report['status'] = 'indexing_references'
+            if not args.index_only:
+                report['status'] = 'indexing_references'
             report['reference_images_indexed'] = sum(r[0] in photo_cards for r in db.execute('SELECT url FROM images WHERE signature IS NOT NULL'))
             save()
         if not args.source_probe:
@@ -177,7 +185,10 @@ def main():
         report['reference_index_complete'] = len(references) == len(photo_cards) and bool(references)
         report['reference_imported_at'] = catalog.get('imported_at')
         if args.index_only:
-            report['status'] = 'reference_indexed' if report['reference_index_complete'] else 'indexing_references'
+            report['reference_index_status'] = 'complete' if report['reference_index_complete'] else 'partial'
+            report.pop('reference_index_error', None)
+            if report['source'] == 'reference_index':
+                report['status'] = 'reference_indexed' if report['reference_index_complete'] else 'indexing_references'
             return 0
         report['status'] = 'running'
         save()
@@ -291,14 +302,24 @@ def main():
         if args.source_probe:
             report['status'] = 'source_probe_only'
     except Exception as exc:
-        report['status'] = 'error'
-        report['errors'].append(type(exc).__name__ + (': ' + str(exc) if isinstance(exc, RuntimeError) else ''))
+        detail = type(exc).__name__ + (': ' + str(exc) if isinstance(exc, RuntimeError) else '')
+        if args.index_only:
+            report['reference_index_status'] = 'error'
+            report['reference_index_error'] = detail
+        else:
+            report['status'] = 'error'
+            report['errors'].append(detail)
     finally:
-        report['finished_at'] = now()
+        if args.index_only:
+            report['reference_index_finished_at'] = now()
+        else:
+            report['finished_at'] = now()
         save()
         if args.publish:
             publish(state)
         db.close()
+    if args.index_only and report.get('reference_index_status') == 'error':
+        return 1
     print(json.dumps({k: report[k] for k in ('status', 'platforms', 'errors')}, ensure_ascii=True), flush=True)
     return 0 if report['status'] not in ('error', 'blocked') else 1
 

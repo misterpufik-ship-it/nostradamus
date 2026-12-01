@@ -1,5 +1,5 @@
 [Unit]
-Description=Hourly reference indexing and rotating marketplace checks
+Description=Hourly reference catalog synchronization and image indexing
 
 [Timer]
 OnCalendar=hourly

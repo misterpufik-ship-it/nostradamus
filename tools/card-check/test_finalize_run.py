@@ -33,6 +33,17 @@ class FinalizeRunTest(unittest.TestCase):
             self.assertFalse(finalize(state, 'exit-code'))
             self.assertEqual(json.loads((state / 'report.json').read_text()), payload)
 
+    def test_index_failure_preserves_last_browser_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            payload = {'status': 'sample_completed', 'source': 'codex_browser', 'finished_at': '2026-12-01T00:00:00Z', 'reference_index_status': 'running', 'platforms': {'wb': {'images_checked': 11}}}
+            (state / 'report.json').write_text(json.dumps(payload), encoding='utf-8')
+            self.assertTrue(finalize(state, 'oom-kill'))
+            report = json.loads((state / 'report.json').read_text(encoding='utf-8'))
+            self.assertEqual(report['status'], 'sample_completed')
+            self.assertEqual(report['reference_index_status'], 'error')
+            self.assertEqual(report['platforms'], payload['platforms'])
+
 
 if __name__ == '__main__':
     unittest.main()

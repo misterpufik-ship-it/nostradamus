@@ -24,6 +24,8 @@
       stats.append(text('h3','База и последний обход'));
       stats.append(text('p',`Источник отчёта: ${data.source === 'codex_browser' ? 'браузер Codex на вашем компьютере' : data.source === 'direct_chromium' ? 'Chromium на VPS' : 'нет данных'}.`));
       stats.append(text('p',`Наших карточек: ${data.reference_cards ?? 0} · Эталонных фото проиндексировано: ${data.reference_images_indexed ?? 0} / ${data.reference_images_total ?? 0}`));
+      if (data.reference_index_status) stats.append(text('p',`Индексация эталонов: ${{complete:'готово',partial:'выполняется по частям',running:'выполняется',error:'ошибка'}[data.reference_index_status] || data.reference_index_status}.`));
+      if (data.reference_index_error) stats.append(text('p',data.reference_index_error));
       stats.append(text('p',`Отчёт обновлён: ${data.updated_at ? time(data.updated_at) : 'нет данных'}. Последний успешный обход выборки: ${time(data.last_success_at)}.`));
       stats.append(text('p',data.schedule || data.message || 'Планировщик готовится к запуску.'));
       for (const [market, p] of Object.entries(data.platforms || {})) {
