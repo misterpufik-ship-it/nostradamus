@@ -22,6 +22,7 @@
       node('monitor-status').textContent = stale ? 'Запуск не завершился вовремя. Данные ниже относятся к незавершённой проверке.' : labels[data.status] || (data.status === 'empty_result' ? 'Площадка не показала карточек' : data.status);
       const stats = document.createElement('article');
       stats.append(text('h3','База и последний обход'));
+      stats.append(text('p',`Источник отчёта: ${data.source === 'codex_browser' ? 'браузер Codex на вашем компьютере' : data.source === 'direct_chromium' ? 'Chromium на VPS' : 'нет данных'}.`));
       stats.append(text('p',`Наших карточек: ${data.reference_cards ?? 0} · Эталонных фото проиндексировано: ${data.reference_images_indexed ?? 0} / ${data.reference_images_total ?? 0}`));
       stats.append(text('p',`Отчёт обновлён: ${data.updated_at ? time(data.updated_at) : 'нет данных'}. Последний успешный обход выборки: ${time(data.last_success_at)}.`));
       stats.append(text('p',data.schedule || data.message || 'Планировщик готовится к запуску.'));
