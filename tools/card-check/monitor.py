@@ -187,9 +187,13 @@ def main():
         context_options = {'headless': os.environ.get('CARD_CHECK_HEADLESS', 'true').lower() != 'false', 'locale': 'ru-RU', 'viewport': {'width': 1365, 'height': 900}}
         with sync_playwright() as playwright:
             context = playwright.chromium.launch_persistent_context(str(state / 'browser-profile'), **context_options)
-            # Only the gallery DOM is needed here. Image bytes are fetched and
-            # fingerprinted separately, without decoding entire galleries in Chromium.
-            context.route('**/*', lambda route: route.abort() if route.request.resource_type in ('image', 'media', 'font') else route.continue_())
+            # Keep thumbnails: WB removes gallery nodes when all images fail.
+            # Full-size images are downloaded and fingerprinted separately.
+            def route_media(route):
+                request = route.request
+                full_image = request.resource_type == 'image' and re.search(r'/images/big/|/wc(?:1000|2000)/', request.url)
+                route.abort() if request.resource_type in ('media', 'font') or full_image else route.continue_()
+            context.route('**/*', route_media)
             page = context.new_page()
             for market in ('ozon', 'wb'):
                 if args.marketplaces != 'all' and args.marketplaces != market:
@@ -224,6 +228,8 @@ def main():
                                 raise RuntimeError('Нет проиндексированных эталонов для сравнения')
                             key = f"{market}:{card['id']}"
                             evidence_name = f"{market}-{card['id']}-{int(time.time())}.png"
+                            page.close()
+                            page = context.new_page()
                             full = gallery(page, card, state / 'evidence' / evidence_name)
                             db.execute('INSERT OR REPLACE INTO candidates VALUES(?,?,?)', (key, json.dumps(full), time.time()))
                             for url in full['images']:

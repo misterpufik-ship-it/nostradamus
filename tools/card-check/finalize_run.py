@@ -12,6 +12,8 @@ def finalize(state, result):
         return False
     path = state / 'report.json'
     report = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    if report.get('finished_at') and report.get('status') not in ('running', 'indexing_references'):
+        return False
     report['status'] = 'error'
     report['finished_at'] = report['updated_at'] = datetime.now(timezone.utc).isoformat()
     report.setdefault('errors', []).append('Серверный обход прерван: ' + result)

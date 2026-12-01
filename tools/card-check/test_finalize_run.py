@@ -25,6 +25,14 @@ class FinalizeRunTest(unittest.TestCase):
             self.assertFalse(finalize(Path(directory), 'success'))
             self.assertFalse((Path(directory) / 'report.json').exists())
 
+    def test_completed_blocked_run_is_not_relabelled_as_interruption(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            payload = {'status': 'blocked', 'finished_at': '2026-12-01T00:00:00Z'}
+            (state / 'report.json').write_text(json.dumps(payload), encoding='utf-8')
+            self.assertFalse(finalize(state, 'exit-code'))
+            self.assertEqual(json.loads((state / 'report.json').read_text()), payload)
+
 
 if __name__ == '__main__':
     unittest.main()

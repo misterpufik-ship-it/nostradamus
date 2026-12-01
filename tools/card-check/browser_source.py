@@ -68,6 +68,8 @@ def gallery(page, card, evidence):
         fullsize = [image for image in images if '/images/big/' in image]
         if fullsize:
             images = fullsize
+        else:
+            images = [re.sub(r'/images/c\d+x\d+/', '/images/big/', image) for image in images]
         seller_selector = 'a[href*="/seller/"]'
     sellers = page.locator(seller_selector).evaluate_all("links => links.map(a=>({name:a.innerText.trim(),url:a.href}))")
     unique = list(dict.fromkeys(image for image in images if image.startswith('https://')))
