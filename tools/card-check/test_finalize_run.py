@@ -1,0 +1,30 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from finalize_run import finalize
+
+
+class FinalizeRunTest(unittest.TestCase):
+    def test_oom_preserves_previous_success_and_marks_partial_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            previous = {'status': 'running', 'last_success_at': '2026-12-01T00:00:00Z', 'matches': [{'id': 'old'}], 'platforms': {'wb': {'status': 'running', 'images_checked': 10}}}
+            (state / 'report.json').write_text(json.dumps(previous), encoding='utf-8')
+            self.assertTrue(finalize(state, 'oom-kill'))
+            report = json.loads((state / 'report.json').read_text(encoding='utf-8'))
+            self.assertEqual(report['status'], 'error')
+            self.assertEqual(report['platforms']['wb']['status'], 'partial')
+            self.assertEqual(report['platforms']['wb']['images_checked'], 10)
+            self.assertEqual(report['last_success_at'], previous['last_success_at'])
+            self.assertEqual(report['matches'], previous['matches'])
+
+    def test_success_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertFalse(finalize(Path(directory), 'success'))
+            self.assertFalse((Path(directory) / 'report.json').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

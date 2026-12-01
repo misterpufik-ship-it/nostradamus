@@ -11,10 +11,11 @@ WorkingDirectory=/srv/nostradamus-card-check/app
 Environment=PLAYWRIGHT_BROWSERS_PATH=/srv/nostradamus-card-check/browsers
 Environment=CARD_CHECK_HEADLESS=false
 ExecStart=/usr/bin/xvfb-run -a /srv/nostradamus-card-check/venv/bin/python monitor.py --state /srv/nostradamus-card-check/state --credentials /srv/nostradamus-card-check/credentials.env --publish
+ExecStopPost=/srv/nostradamus-card-check/venv/bin/python finalize_run.py --state /srv/nostradamus-card-check/state --publish
 TimeoutStartSec=45min
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-MemoryMax=650M
+MemoryMax=950M
 CPUQuota=75%
 

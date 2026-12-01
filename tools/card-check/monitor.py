@@ -187,6 +187,9 @@ def main():
         context_options = {'headless': os.environ.get('CARD_CHECK_HEADLESS', 'true').lower() != 'false', 'locale': 'ru-RU', 'viewport': {'width': 1365, 'height': 900}}
         with sync_playwright() as playwright:
             context = playwright.chromium.launch_persistent_context(str(state / 'browser-profile'), **context_options)
+            # Only the gallery DOM is needed here. Image bytes are fetched and
+            # fingerprinted separately, without decoding entire galleries in Chromium.
+            context.route('**/*', lambda route: route.abort() if route.request.resource_type in ('image', 'media', 'font') else route.continue_())
             page = context.new_page()
             for market in ('ozon', 'wb'):
                 if args.marketplaces != 'all' and args.marketplaces != market:
@@ -264,6 +267,8 @@ def main():
                 if stats['status'] == 'running':
                     stats['status'] = 'partial' if stats['image_errors'] else ('checked_sample' if stats['queries_checked'] else 'waiting_schedule')
                 save()
+                page.close()
+                page = context.new_page()
             context.close()
         statuses = [p['status'] for p in report['platforms'].values()]
         report['status'] = 'blocked' if all(s in ('blocked', 'error') for s in statuses) else 'partial'
