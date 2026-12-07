@@ -1,6 +1,5 @@
 const WORKDAY_MS = 9 * 60 * 60 * 1000;
 const BALANCE_RESET_AT = new Date("2026-06-01T00:00:00+03:00");
-const ADDRESS_LOOKUP_URL = "https://nominatim.openstreetmap.org/reverse";
 const API_BASE = "api";
 
 const arrivalBtn = document.querySelector("#arrivalBtn");
@@ -179,47 +178,15 @@ async function getGeoPosition() {
 
   const latitude = Number(position.coords.latitude.toFixed(6));
   const longitude = Number(position.coords.longitude.toFixed(6));
-  return { label: `${latitude}, ${longitude}`, latitude, longitude };
-}
-
-function buildAddress(parts = {}) {
-  return [parts.road, parts.house_number].filter(Boolean).join(", ");
-}
-
-async function getAddressFromGeo(latitude, longitude) {
-  const url = new URL(ADDRESS_LOOKUP_URL);
-  url.searchParams.set("format", "jsonv2");
-  url.searchParams.set("lat", latitude);
-  url.searchParams.set("lon", longitude);
-  url.searchParams.set("accept-language", "ru");
-  url.searchParams.set("zoom", "18");
-  url.searchParams.set("addressdetails", "1");
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1800);
-  try {
-    const response = await fetch(url.toString(), { cache: "no-store", signal: controller.signal });
-
-    if (!response.ok) {
-      return "";
-    }
-
-    const data = await response.json();
-    return buildAddress(data.address);
-  } catch {
-    return "";
-  } finally {
-    clearTimeout(timeout);
-  }
+  return { latitude, longitude };
 }
 
 async function requireGeoPosition(actionName) {
-  setStatus(`Получаю геопозицию ${actionName}…`);
+  setStatus("Проверяю подключение…");
   try {
-    const geo = await getGeoPosition();
-    const address = await getAddressFromGeo(geo.latitude, geo.longitude);
-    if (address) geo.label = address;
-    return geo;
+    await requestJson(`${API_BASE}/connection`);
+    setStatus(`Получаю геопозицию ${actionName}…`);
+    return await getGeoPosition();
   } catch (error) {
     const messages = {
       1: "Доступ к геопозиции заблокирован. Проверьте разрешения сайта и службы геолокации в настройках устройства.",
@@ -363,7 +330,9 @@ function renderGeo(geo) {
     return escapeHtml(geo.label);
   }
 
-  return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${escapeHtml(geo.label)}</a>`;
+  const label = /^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(geo.label)
+    || geo.label === "Улица и дом не найдены" ? "Открыть на карте" : geo.label;
+  return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${escapeHtml(label)}</a>`;
 }
 
 let renderRequest = 0;
@@ -439,8 +408,10 @@ arrivalBtn?.addEventListener("click", async () => {
     return;
   }
 
+  let address;
+  setStatus("Определяю адрес и сохраняю отметку…");
   try {
-    await requestJson(`${API_BASE}/arrival`, {
+    ({ address } = await requestJson(`${API_BASE}/arrival`, {
       method: "POST",
       body: JSON.stringify({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
@@ -448,14 +419,14 @@ arrivalBtn?.addEventListener("click", async () => {
         arrivalTime: now.toISOString(),
         arrivalGeo: geo,
       }),
-    });
+    }));
   } catch (error) {
     setStatus(error.message, "error");
     return;
   }
 
   dateFilter.value = dateKey;
-  setStatus(`Приход зафиксирован: ${formatterTime.format(now)}. Гео: ${geo.label}.`);
+  setStatus(`Приход зафиксирован: ${formatterTime.format(now)}. Адрес: ${address}.`);
   render();
 });
 
@@ -469,9 +440,10 @@ leaveBtn?.addEventListener("click", async () => {
     return;
   }
 
-  let records;
+  let records, address;
+  setStatus("Определяю адрес и сохраняю отметку…");
   try {
-    ({ records } = await requestJson(`${API_BASE}/leave`, {
+    ({ records, address } = await requestJson(`${API_BASE}/leave`, {
       method: "POST",
       body: JSON.stringify({
         date: dateKey,
@@ -486,7 +458,7 @@ leaveBtn?.addEventListener("click", async () => {
 
   dateFilter.value = dateKey;
   const { worked } = calculateTotals(records, dateKey);
-  setStatus(`Уход зафиксирован: ${formatterTime.format(now)}. Отработано за день: ${formatDuration(worked)}.`);
+  setStatus(`Уход зафиксирован: ${formatterTime.format(now)}. Отработано за день: ${formatDuration(worked)}. Адрес: ${address}.`);
   render();
 });
 

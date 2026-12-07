@@ -98,6 +98,7 @@ $role = access_role($values);
           </div>
 
           <p class="status" id="statusText" role="status">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
+          <small>Адреса: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
         </section>
         <?php else: ?><p class="status" id="statusText"></p><?php endif; ?>
 
@@ -170,7 +171,7 @@ $role = access_role($values);
       </div>
     </main>
 
-    <script src="js/app.js?v=20261207-live"></script>
+    <script src="js/app.js?v=20261207-address"></script>
   <?php endif; ?>
   </body>
 </html>

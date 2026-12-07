@@ -28,6 +28,59 @@ function read_json(): array
     return $data;
 }
 
+function fetch_location_json(string $url): ?array
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 7,
+        CURLOPT_USERAGENT => 'Nostradamus-Sklad/1.0 (+https://nostradamus-1503.ru/sklad/)',
+        CURLOPT_HTTPHEADER => ['Accept: application/json'],
+    ]);
+    $body = curl_exec($curl);
+    if (!is_string($body) || curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200) {
+        return null;
+    }
+    $result = json_decode($body, true);
+    return is_array($result) ? $result : null;
+}
+
+function require_direct_connection(): void
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        send_json(503, ['error' => 'Не удалось проверить подключение. Попробуйте ещё раз.']);
+    }
+    $result = fetch_location_json('https://api.vpndetection.io/' . $ip);
+    if (($result['is_vpn'] ?? null) === true || ($result['is_tor'] ?? null) === true
+        || ($result['is_relay'] ?? null) === true) {
+        send_json(403, ['error' => 'Обнаружен VPN или приватный ретранслятор. Выключите его и повторите отметку.']);
+    }
+    if (($result['is_vpn'] ?? null) !== false || ($result['is_bogon'] ?? false) === true) {
+        send_json(503, ['error' => 'Проверка VPN сейчас недоступна. Попробуйте ещё раз.']);
+    }
+}
+
+function resolve_work_address($geo): array
+{
+    $latitude = $geo['latitude'] ?? null;
+    $longitude = $geo['longitude'] ?? null;
+    if (!is_numeric($latitude) || !is_numeric($longitude)
+        || abs((float) $latitude) > 90 || abs((float) $longitude) > 180) {
+        send_json(400, ['error' => 'Браузер не передал корректную геопозицию. Повторите отметку.']);
+    }
+    $position = ['lat' => round((float) $latitude, 6), 'lon' => round((float) $longitude, 6)];
+    $data = fetch_location_json('https://nominatim.openstreetmap.org/reverse?' . http_build_query($position + [
+        'format' => 'jsonv2', 'zoom' => 18, 'accept-language' => 'ru',
+    ]));
+    $label = trim((string) ($data['display_name'] ?? ''));
+    if ($label === '') {
+        send_json(503, ['error' => 'Не удалось определить адрес. Попробуйте отметить ещё раз.']);
+    }
+    return ['label' => mb_substr($label, 0, 500, 'UTF-8'), 'latitude' => $position['lat'], 'longitude' => $position['lon']];
+}
+
 function db(): PDO
 {
     $configPath = __DIR__ . '/config/db.php';
@@ -170,6 +223,14 @@ try {
     $action = $_GET['action'] ?? '';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+    if ($action === 'connection' && $method === 'GET') {
+        if ($role !== 'worker') {
+            send_json(403, ['error' => 'Недостаточно прав.']);
+        }
+        require_direct_connection();
+        send_json(200, ['ok' => true]);
+    }
+
     if (($action === 'payroll' && $role !== 'owner')
         || ($action !== 'payroll' && $method === 'POST' && $role !== 'worker')
         || ($method === 'DELETE' && $role !== 'owner')) {
@@ -233,6 +294,8 @@ try {
         if (find_open_record($pdo, $employee, $date)) {
             send_json(409, ['error' => 'Приход уже отмечен. Сначала отметьте уход.']);
         }
+        require_direct_connection();
+        $geo = resolve_work_address($payload['arrivalGeo'] ?? null);
 
         $stmt = $pdo->prepare(
             'INSERT INTO work_records (
@@ -245,14 +308,14 @@ try {
             $date,
             $employee,
             $payload['arrivalTime'],
-            $payload['arrivalGeo']['label'],
-            $payload['arrivalGeo']['latitude'],
-            $payload['arrivalGeo']['longitude'],
+            $geo['label'],
+            $geo['latitude'],
+            $geo['longitude'],
         ]);
         save_setting($pdo, 'name:' . $payload['id'], setting($pdo, 'worker_name', 'Лера'));
         $pdo->commit();
 
-        send_json(201, ['records' => get_records($pdo, $date, WORKER)]);
+        send_json(201, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label']]);
     }
 
     if ($method === 'POST' && $action === 'leave') {
@@ -264,6 +327,8 @@ try {
         if (!$record) {
             send_json(404, ['error' => 'Нет открытого прихода за сегодня для этого сотрудника.']);
         }
+        require_direct_connection();
+        $geo = resolve_work_address($payload['leaveGeo'] ?? null);
 
         $stmt = $pdo->prepare(
             'UPDATE work_records
@@ -272,13 +337,13 @@ try {
         );
         $stmt->execute([
             $payload['leaveTime'],
-            $payload['leaveGeo']['label'],
-            $payload['leaveGeo']['latitude'],
-            $payload['leaveGeo']['longitude'],
+            $geo['label'],
+            $geo['latitude'],
+            $geo['longitude'],
             $record['id'],
         ]);
 
-        send_json(200, ['records' => get_records($pdo, $date, WORKER)]);
+        send_json(200, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label']]);
     }
 
     if ($method === 'DELETE' && $action === 'records') {
