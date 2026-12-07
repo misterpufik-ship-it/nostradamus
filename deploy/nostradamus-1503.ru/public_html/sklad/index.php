@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-fortnight" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-calculate" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -127,7 +127,10 @@ $role = access_role($values);
               </div>
               <div id="payrollWeeks"></div>
               <dl id="payrollTotals" class="payroll-totals"></dl>
-              <button class="ghost-btn" type="submit">Сохранить расчёт</button>
+              <div class="payroll-submit">
+                <button class="btn btn-start" type="submit">Рассчитать зарплату</button>
+                <output id="payrollResult" aria-live="polite"></output>
+              </div>
             </fieldset>
             <p id="payrollStatus" role="status"></p>
           </form>
@@ -182,7 +185,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261207-fortnight"></script>
+    <script src="js/app.js?v=20261207-calculate"></script>
   <?php endif; ?>
   </body>
 </html>

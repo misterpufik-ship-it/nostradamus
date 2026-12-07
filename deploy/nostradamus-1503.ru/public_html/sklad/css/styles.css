@@ -388,6 +388,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.payroll-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+#payrollResult {
+  color: #fff;
+  font-size: clamp(16px, 3vw, 21px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .sklad-dashboard :is(input, button, summary, a):focus-visible {
   outline: 2px solid #fa8b84;
   outline-offset: 2px;

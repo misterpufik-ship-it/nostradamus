@@ -39,7 +39,7 @@ const formatterTime = new Intl.DateTimeFormat("ru-RU", {
   second: "2-digit",
 });
 
-todayLabel.textContent = formatterDate.format(new Date());
+if (todayLabel) todayLabel.textContent = formatterDate.format(new Date());
 dateFilter.value = toDateKey(new Date());
 
 async function requestJson(url, options = {}) {
@@ -225,6 +225,7 @@ const payrollStart = document.querySelector("#payrollStart");
 const payrollForm = document.querySelector("#payrollForm");
 const payrollInputs = document.querySelector("#payrollInputs");
 const payrollStatus = document.querySelector("#payrollStatus");
+const payrollResult = document.querySelector("#payrollResult");
 const payrollWeeks = document.querySelector("#payrollWeeks");
 const hourlyRate = document.querySelector("#hourlyRate");
 const payrollBonus = document.querySelector("#payrollBonus");
@@ -327,6 +328,7 @@ function renderPayroll() {
     ["Безнал от юрлица · 3%", money(surcharge)],
     ["К оплате", money(total)],
   ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+  return total;
 }
 
 function payrollUrl(start) {
@@ -341,6 +343,7 @@ async function loadPayPeriod() {
   const request = ++payrollRequest;
   payrollStart.value = start;
   payrollInputs.disabled = true;
+  payrollResult.textContent = "";
   loadedStart = "";
   payrollWeeks.textContent = "";
   document.querySelector("#payrollTotals").textContent = "";
@@ -371,7 +374,10 @@ if (payrollStart) {
       loadPayPeriod();
     });
   }
-  payrollForm.addEventListener("input", renderPayroll);
+  payrollForm.addEventListener("input", () => {
+    payrollResult.textContent = "";
+    renderPayroll();
+  });
   payrollForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!loadedStart) return;
@@ -380,13 +386,20 @@ if (payrollStart) {
     const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
       .map(input => [input.dataset.tripDate, input.value.trim()]));
     payrollInputs.disabled = true;
+    payrollResult.textContent = "";
+    payrollStatus.textContent = "Рассчитываю зарплату…";
     try {
+      const records = await loadAllRecords();
+      if (request !== payrollRequest) return;
       await requestJson(payrollUrl(start), {
         method: "POST",
         body: JSON.stringify({ rate: hourlyRate.value.trim(), bonus: payrollBonus.value.trim(),
           extra: payrollExtra.value.trim(), trips }),
       });
       if (request === payrollRequest) {
+        payrollRecords = records;
+        const total = renderPayroll();
+        payrollResult.textContent = `К оплате: ${rubles.format(total / 100)}`;
         payrollStatus.textContent = "";
         showToast("Расчёт сохранён");
       }
