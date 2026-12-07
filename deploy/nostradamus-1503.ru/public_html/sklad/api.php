@@ -193,6 +193,17 @@ function handle_payroll(PDO $pdo): void
     }
     $end = $monday->modify('+13 days')->format('Y-m-d');
     $key = 'payroll:' . $start . ':';
+    $dailySalary = (int) setting($pdo, $key . 'daily_salary', '0');
+    $overrides = [];
+    $dayKeys = [];
+    for ($offset = 0; $offset < 14; $offset++) {
+        $date = $monday->modify("+$offset days")->format('Y-m-d');
+        $dayKeys[$date] = 'payroll_day:' . $date;
+        $storedDay = setting($pdo, $dayKeys[$date], '');
+        if ($storedDay !== '') {
+            $overrides[$date] = json_decode($storedDay, true, 8, JSON_THROW_ON_ERROR);
+        }
+    }
     $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM sklad_settings WHERE setting_key BETWEEN ? AND ?");
     $stmt->execute(['fbs:' . $start, 'fbs:' . $end]);
     $trips = [];
@@ -215,6 +226,34 @@ function handle_payroll(PDO $pdo): void
         foreach ($amounts as $date => $amount) {
             $trips[$date] = payroll_money($amount, true);
         }
+        $submittedDays = $payload['days'] ?? null;
+        if ($submittedDays !== null) {
+            if (!is_array($submittedDays) || array_diff_key($submittedDays, $dayKeys)) {
+                send_json(400, ['error' => 'Проверьте даты ручных отметок.']);
+            }
+            $dailySalary = payroll_money($payload['dailySalary'] ?? '', true);
+            $overrides = [];
+            foreach ($submittedDays as $date => $day) {
+                $kind = $day['kind'] ?? '';
+                $mode = $day['mode'] ?? '';
+                if ($kind === 'work') {
+                    $hours = payroll_money($day['value'] ?? null);
+                    if ($hours <= 0 || $hours > 2400) {
+                        send_json(400, ['error' => 'Укажите отработанное время от 0 до 24 часов.']);
+                    }
+                    $overrides[$date] = ['kind' => $kind, 'value' => $hours];
+                    continue;
+                }
+                if (!in_array($kind, ['sick', 'vacation'], true) || !in_array($mode, ['percent', 'fixed'], true)) {
+                    send_json(400, ['error' => 'Проверьте тип отметки и способ оплаты.']);
+                }
+                $value = payroll_money($day['value'] ?? null);
+                if ($mode === 'percent' && ($value > 10000 || $dailySalary === 0)) {
+                    send_json(400, ['error' => 'Для оплаты по проценту укажите дневной оклад и процент от 0 до 100.']);
+                }
+                $overrides[$date] = ['kind' => $kind, 'mode' => $mode, 'value' => $value];
+            }
+        }
         $pdo->beginTransaction();
         save_setting($pdo, 'hourly_rate_kopecks', (string) $rate);
         save_setting($pdo, $key . 'rate', (string) $rate);
@@ -222,6 +261,17 @@ function handle_payroll(PDO $pdo): void
         save_setting($pdo, $key . 'extra', (string) $extra);
         foreach ($trips as $date => $amount) {
             save_setting($pdo, 'trip_pay:' . $date, (string) $amount);
+        }
+        if ($submittedDays !== null) {
+            save_setting($pdo, $key . 'daily_salary', (string) $dailySalary);
+            $removeDay = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key = ?');
+            foreach ($dayKeys as $date => $settingKey) {
+                if (isset($overrides[$date])) {
+                    save_setting($pdo, $settingKey, json_encode($overrides[$date], JSON_THROW_ON_ERROR));
+                } else {
+                    $removeDay->execute([$settingKey]);
+                }
+            }
         }
         $pdo->commit();
     }
@@ -231,6 +281,8 @@ function handle_payroll(PDO $pdo): void
         'bonus' => (int) setting($pdo, $key . 'bonus', '0'),
         'extra' => (int) setting($pdo, $key . 'extra', '0'),
         'trips' => (object) $trips,
+        'dailySalary' => $dailySalary,
+        'days' => (object) $overrides,
     ]);
 }
 
@@ -412,8 +464,8 @@ try {
         $names->execute([$date]);
         $stmt = $pdo->prepare('DELETE FROM work_records WHERE work_date = ?');
         $stmt->execute([$date]);
-        $delivery = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key IN (?, ?)');
-        $delivery->execute(['fbs:' . $date, 'trip_pay:' . $date]);
+        $daySettings = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key IN (?, ?, ?)');
+        $daySettings->execute(['fbs:' . $date, 'trip_pay:' . $date, 'payroll_day:' . $date]);
         $pdo->commit();
         send_json(200, ['records' => []]);
     }

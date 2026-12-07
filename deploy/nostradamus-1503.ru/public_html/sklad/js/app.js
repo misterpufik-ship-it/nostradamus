@@ -230,6 +230,7 @@ const payrollWeeks = document.querySelector("#payrollWeeks");
 const hourlyRate = document.querySelector("#hourlyRate");
 const payrollBonus = document.querySelector("#payrollBonus");
 const payrollExtra = document.querySelector("#payrollExtra");
+const payrollDailySalary = document.querySelector("#payrollDailySalary");
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
 const weekday = new Intl.DateTimeFormat("ru-RU", { weekday: "long" });
 let payrollRecords = null;
@@ -257,7 +258,50 @@ function dayWork(records) {
   return durations;
 }
 
-function showPayrollWeeks(trips) {
+const payrollDayLabels = { auto: "По отметкам", work: "Ручные часы", sick: "Больничный", vacation: "Отпуск" };
+
+function dayEditor(override) {
+  const { kind = "auto", mode = "percent", value } = override ?? {};
+  const choices = Object.entries(payrollDayLabels).map(([key, label]) =>
+    `<option value="${key}" ${kind === key ? "selected" : ""}>${label}</option>`,
+  ).join("");
+  return `<details class="payroll-day-editor"><summary data-day-label>${payrollDayLabels[kind]}</summary>
+    <label>Тип дня<select data-day-kind>${choices}</select></label>
+    <label data-field="work" hidden>Часы<input data-day-value="work" type="text" inputmode="decimal" maxlength="5"
+      placeholder="Например, 7,5" value="${kind === "work" ? value / 100 : ""}"></label>
+    <label data-field="absence" hidden>Оплата<select data-day-mode>
+      <option value="percent" ${mode === "percent" ? "selected" : ""}>Процент от оклада</option>
+      <option value="fixed" ${mode === "fixed" ? "selected" : ""}>Фиксированная сумма</option>
+    </select></label>
+    <label data-field="percent" hidden>Процент за день<input data-day-value="percent" type="text" inputmode="decimal" maxlength="6"
+      value="${kind !== "auto" && kind !== "work" && mode === "percent" ? value / 100 : ""}"></label>
+    <label data-field="fixed" hidden>Сумма за день, ₽<input data-day-value="fixed" type="text" inputmode="decimal" maxlength="9"
+      value="${kind !== "auto" && kind !== "work" && mode === "fixed" ? value / 100 : ""}"></label>
+  </details>`;
+}
+
+function readPayrollDay(row) {
+  const kind = row.querySelector("[data-day-kind]").value;
+  const mode = kind === "work" ? "work" : row.querySelector("[data-day-mode]").value;
+  const value = kind === "auto" ? "" : row.querySelector(`[data-day-value="${mode}"]`).value.trim();
+  return { kind, mode, value };
+}
+
+function calculatePayrollDay(day, logged, rate, dailySalary) {
+  const { kind, mode, value } = day;
+  const amount = kind === "auto" ? 0 : moneyInput({ value });
+  if (kind === "auto" || kind === "work") {
+    const worked = kind === "auto" ? logged : (amount ?? 0) * 36000;
+    const valid = kind === "auto" || (amount !== null && amount > 0 && amount <= 2400);
+    return { worked: valid ? worked : 0, pay: valid ? Math.round(worked * rate / 3600000) : null, absence: false };
+  }
+  if (amount === null || (mode === "percent" && (!dailySalary || amount > 10000))) {
+    return { worked: 0, pay: null, absence: true };
+  }
+  return { worked: 0, pay: mode === "fixed" ? amount : Math.round(dailySalary * amount / 10000), absence: true };
+}
+
+function showPayrollWeeks(trips, overrides) {
   payrollWeeks.innerHTML = [0, 7].map((offset, week) => {
     const dates = Array.from({ length: 7 }, (_, day) => shiftedDate(loadedStart, offset + day));
     const rows = dates.map((date) => {
@@ -267,14 +311,14 @@ function showPayrollWeeks(trips) {
                  aria-label="Сумма ФБС за ${formatDateKey(key)}, рублей" placeholder="0" value="${trips[key] / 100}">`
         : "—";
       return `<tr data-pay-day="${key}"><th scope="row">${weekday.format(date)}<small>${formatDateKey(key)}</small></th>
-        <td data-hours>—</td><td data-pay>—</td><td>${trip}</td></tr>`;
+        <td>${dayEditor(overrides[key])}</td><td data-hours>—</td><td data-pay>—</td><td>${trip}</td></tr>`;
     }).join("");
     return `<section class="payroll-week">
       <h3>Неделя ${week + 1} · ${formatDateKey(toDateKey(dates[0]))} — ${formatDateKey(toDateKey(dates[6]))}</h3>
-      <div class="table-wrap"><table><thead><tr><th>День</th><th>Часы</th><th>Оплата часов</th><th>ФБС, ₽</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>День</th><th>Отметка</th><th>Часы</th><th>Оплата дня</th><th>ФБС, ₽</th></tr></thead>
       <tbody>${rows}</tbody><tfoot>
-        <tr><th>Итого за неделю</th><td data-week-hours>—</td><td data-week-pay>—</td><td data-week-trips>—</td></tr>
-        <tr><th colspan="3">Оплата часов и ФБС</th><td data-week-total>—</td></tr>
+        <tr><th colspan="2">Итого за неделю</th><td data-week-hours>—</td><td data-week-pay>—</td><td data-week-trips>—</td></tr>
+        <tr><th colspan="4">Оплата дней и ФБС</th><td data-week-total>—</td></tr>
       </tfoot></table></div>
     </section>`;
   }).join("");
@@ -286,41 +330,56 @@ function renderPayroll() {
   const rate = moneyInput(hourlyRate);
   const bonus = moneyInput(payrollBonus, true);
   const extra = moneyInput(payrollExtra, true);
-  let workPay = 0, tripPay = 0, hours = 0, workedDays = 0, validTrips = true;
+  const dailySalary = moneyInput(payrollDailySalary, true);
+  let workPay = 0, absencePay = 0, tripPay = 0, hours = 0, workedDays = 0;
+  let sickDays = 0, vacationDays = 0, validTrips = true, validDays = true;
   const money = (amount) => amount === null ? "—" : rubles.format(amount / 100);
 
   for (const week of payrollWeeks.querySelectorAll(".payroll-week")) {
-    let weeklyHours = 0, weeklyPay = 0, weeklyTrips = 0, validWeeklyTrips = true;
+    let weeklyHours = 0, weeklyPay = 0, weeklyTrips = 0, validWeeklyTrips = true, validWeeklyDays = true;
     for (const row of week.querySelectorAll("[data-pay-day]")) {
-      const worked = durations.get(row.dataset.payDay) ?? 0;
-      const pay = Math.round(worked * (rate ?? 0) / 3600000);
+      const day = readPayrollDay(row);
+      row.querySelector("[data-day-label]").textContent = payrollDayLabels[day.kind];
+      const absence = day.kind === "sick" || day.kind === "vacation";
+      for (const field of row.querySelectorAll("[data-field]")) {
+        const name = field.dataset.field;
+        field.hidden = name === "work" ? day.kind !== "work"
+          : !absence || (name !== "absence" && name !== day.mode);
+      }
+      const { worked, pay } = calculatePayrollDay(day, durations.get(row.dataset.payDay) ?? 0, rate ?? 0, dailySalary);
+      if (pay === null) validWeeklyDays = false;
+      if (day.kind === "sick") sickDays += 1;
+      if (day.kind === "vacation") vacationDays += 1;
+      if (absence) absencePay += pay ?? 0;
+      else workPay += pay ?? 0;
       const trip = row.querySelector("[data-trip-date]");
       const amount = trip ? moneyInput(trip, true) : 0;
       if (amount === null) validWeeklyTrips = false;
       weeklyHours += worked;
-      weeklyPay += pay;
+      weeklyPay += pay ?? 0;
       weeklyTrips += amount ?? 0;
       if (worked > 0) workedDays += 1;
       row.querySelector("[data-hours]").textContent = formatDuration(worked);
-      row.querySelector("[data-pay]").textContent = money(rate === null ? null : pay);
+      row.querySelector("[data-pay]").textContent = money(!absence && rate === null ? null : pay);
     }
     week.querySelector("[data-week-hours]").textContent = formatDuration(weeklyHours);
-    week.querySelector("[data-week-pay]").textContent = money(rate === null ? null : weeklyPay);
+    week.querySelector("[data-week-pay]").textContent = money(rate === null || !validWeeklyDays ? null : weeklyPay);
     week.querySelector("[data-week-trips]").textContent = money(validWeeklyTrips ? weeklyTrips : null);
-    week.querySelector("[data-week-total]").textContent = money(rate !== null && validWeeklyTrips ? weeklyPay + weeklyTrips : null);
+    week.querySelector("[data-week-total]").textContent = money(rate !== null && validWeeklyTrips && validWeeklyDays ? weeklyPay + weeklyTrips : null);
     hours += weeklyHours;
-    workPay += weeklyPay;
+    validDays = validDays && validWeeklyDays;
     tripPay += weeklyTrips;
     validTrips = validTrips && validWeeklyTrips;
   }
 
-  const subtotal = rate !== null && bonus !== null && extra !== null && validTrips
-    ? workPay + tripPay + bonus + extra : null;
+  const subtotal = rate !== null && bonus !== null && extra !== null && dailySalary !== null && validTrips && validDays
+    ? workPay + absencePay + tripPay + bonus + extra : null;
   const surcharge = subtotal === null ? null : Math.round(subtotal * 3 / 100);
   const total = subtotal === null ? null : subtotal + surcharge;
   document.querySelector("#payrollTotals").innerHTML = [
     ["Отработано за две недели", `${workedDays} дн. · ${formatDuration(hours)}`],
     ["Оплата часов", money(rate === null ? null : workPay)],
+    ["Больничный и отпуск", `${sickDays} дн. / ${vacationDays} дн. · ${money(validDays ? absencePay : null)}`],
     ["Поездки ФБС", money(validTrips ? tripPay : null)],
     ["Премия", money(bonus)],
     ["Дополнительно", money(extra)],
@@ -355,7 +414,8 @@ async function loadPayPeriod() {
     hourlyRate.value = data.rateKopecks === null ? "" : String(data.rateKopecks / 100);
     payrollBonus.value = data.bonus ? String(data.bonus / 100) : "";
     payrollExtra.value = data.extra ? String(data.extra / 100) : "";
-    showPayrollWeeks(data.trips);
+    payrollDailySalary.value = data.dailySalary ? String(data.dailySalary / 100) : "";
+    showPayrollWeeks(data.trips, data.days ?? {});
     renderPayroll();
     payrollInputs.disabled = false;
     payrollStatus.textContent = "";
@@ -385,6 +445,8 @@ if (payrollStart) {
     const request = payrollRequest;
     const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
       .map(input => [input.dataset.tripDate, input.value.trim()]));
+    const days = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-pay-day]")]
+      .map(row => [row.dataset.payDay, readPayrollDay(row)]).filter(([, day]) => day.kind !== "auto"));
     payrollInputs.disabled = true;
     payrollResult.textContent = "";
     payrollStatus.textContent = "Рассчитываю зарплату…";
@@ -394,7 +456,7 @@ if (payrollStart) {
       await requestJson(payrollUrl(start), {
         method: "POST",
         body: JSON.stringify({ rate: hourlyRate.value.trim(), bonus: payrollBonus.value.trim(),
-          extra: payrollExtra.value.trim(), trips }),
+          extra: payrollExtra.value.trim(), dailySalary: payrollDailySalary.value.trim(), trips, days }),
       });
       if (request === payrollRequest) {
         payrollRecords = records;
@@ -597,7 +659,7 @@ leaveBtn?.addEventListener("click", async () => {
 
 clearDayBtn?.addEventListener("click", async () => {
   const selectedDate = dateFilter.value;
-  if (!selectedDate || !window.confirm(`Очистить ${formatDateKey(selectedDate)}? Будут удалены отметки и доставка ФБС за эту дату.`)) return;
+  if (!selectedDate || !window.confirm(`Очистить ${formatDateKey(selectedDate)}? Будут удалены отметки, доставка ФБС и ручные данные зарплаты за эту дату.`)) return;
 
   clearDayBtn.disabled = true;
   try {

@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-calculate" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-manual-days" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -124,7 +124,9 @@ $role = access_role($values);
                 <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required /></label>
                 <label>Премия, ₽ <input id="payrollBonus" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
                 <label>Дополнительно, ₽ <input id="payrollExtra" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
+                <label>Дневной оклад для больничных и отпусков, ₽ <input id="payrollDailySalary" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
               </div>
+              <p class="status">Раскройте отметку нужного дня, чтобы указать часы, больничный или отпуск.</p>
               <div id="payrollWeeks"></div>
               <dl id="payrollTotals" class="payroll-totals"></dl>
               <div class="payroll-submit">
@@ -185,7 +187,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261207-calculate"></script>
+    <script src="js/app.js?v=20261207-manual-days"></script>
   <?php endif; ?>
   </body>
 </html>

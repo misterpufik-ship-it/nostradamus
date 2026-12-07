@@ -356,7 +356,43 @@
 }
 
 .sklad-dashboard #payroll .payroll-week table {
-  min-width: 360px;
+  min-width: 560px;
+}
+
+.payroll-day-editor {
+  min-width: 150px;
+}
+
+.payroll-day-editor summary {
+  width: fit-content;
+  color: #ffd4d0;
+  cursor: pointer;
+}
+
+.payroll-day-editor label {
+  gap: 3px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.payroll-day-editor [hidden] {
+  display: none;
+}
+
+.sklad-dashboard .payroll-day-editor select {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 1px solid #514147;
+  border-radius: 7px;
+  background: #171416;
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.sklad-dashboard :is(#payrollDailySalary, .payroll-day-editor input) {
+  width: 115px;
 }
 
 .payroll-totals {
