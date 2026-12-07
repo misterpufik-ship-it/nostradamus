@@ -366,7 +366,10 @@ function renderGeo(geo) {
   return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${escapeHtml(geo.label)}</a>`;
 }
 
+let renderRequest = 0;
+
 async function render() {
+  const request = ++renderRequest;
   const selectedDate = dateFilter.value || toDateKey(new Date());
   dateFilter.value = selectedDate;
   loadSettings(selectedDate);
@@ -375,10 +378,12 @@ async function render() {
 
   try {
     [visibleRecords, allRecords] = await Promise.all([loadRecords(selectedDate), loadAllRecords()]);
+    if (request !== renderRequest) return;
     payrollRecords = allRecords;
     renderPayroll();
   } catch (error) {
-    setStatus(error.message, "error");
+    if (request === renderRequest) setStatus(error.message, "error");
+    return;
   }
 
   const records = visibleRecords;
@@ -503,3 +508,12 @@ clearDayBtn?.addEventListener("click", async () => {
 dateFilter.addEventListener("change", render);
 render();
 if (arrivalBtn) setStatus("Готово к отметке. При первом нажатии разрешите доступ к геопозиции.");
+
+if (payrollMonth) {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) render();
+  });
+  setInterval(() => {
+    if (!document.hidden) render();
+  }, 30000);
+}

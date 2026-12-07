@@ -39,18 +39,19 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-compact" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-entry" />
   </head>
   <body>
   <?php if (!$role): ?>
-    <main class="home">
-      <section class="service-section">
+    <main class="sklad-login">
+      <section class="sklad-login-card" aria-label="Вход">
+        <img class="sklad-login-logo" src="../assets/ai-nostradamus-logo.png" alt="AI Nostradamus" width="52" height="52" />
         <h1>Вход в учёт времени</h1>
         <?php if (configured($values)): ?>
-          <form method="post">
+          <form class="sklad-login-form" method="post">
             <input type="hidden" name="csrf" value="<?= $_SESSION['csrf'] ?>">
-            <p><label>Логин <input name="login" autocomplete="username" required></label></p>
-            <p><label>Пароль <input name="password" type="password" autocomplete="current-password" required></label></p>
+            <label>Логин <input name="login" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+            <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
             <button class="btn btn-start">Войти</button>
             <?php if ($error): ?><p role="alert"><?= $error ?></p><?php endif; ?>
           </form>
@@ -85,7 +86,7 @@ $role = access_role($values);
             <time class="today" id="todayLabel"></time>
           </div>
 
-          <div class="employee-row sklad-inline">
+          <div class="employee-row sklad-inline sklad-employee">
             <label for="employeeName">Сотрудник</label>
             <input id="employeeName" type="text" value="Лера" maxlength="80" required autocomplete="name" disabled />
             <button class="ghost-btn" id="saveEmployeeName" type="button" disabled>Сохранить имя</button>
@@ -96,7 +97,7 @@ $role = access_role($values);
             <button class="btn btn-end" id="leaveBtn" type="button">Ушел с рабочего места</button>
           </div>
 
-          <p class="status" id="statusText">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
+          <p class="status" id="statusText" role="status">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
         </section>
         <?php else: ?><p class="status" id="statusText"></p><?php endif; ?>
 
@@ -169,7 +170,7 @@ $role = access_role($values);
       </div>
     </main>
 
-    <script src="js/app.js?v=20261207-geo"></script>
+    <script src="js/app.js?v=20261207-live"></script>
   <?php endif; ?>
   </body>
 </html>

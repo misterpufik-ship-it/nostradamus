@@ -53,3 +53,93 @@
 #fbsStatus:empty {
   display: none;
 }
+
+.sklad-login {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at 50% 20%, #382021, #121214 67%);
+  color: #faf8f8;
+}
+
+.sklad-login-card {
+  box-sizing: border-box;
+  width: min(100%, 360px);
+  padding: clamp(22px, 7vw, 34px);
+  border: 1px solid #49383b;
+  border-radius: 20px;
+  background: #201c1e;
+  box-shadow: 0 22px 65px #08060780;
+}
+
+.sklad-login-logo {
+  display: block;
+  object-fit: contain;
+}
+
+.sklad-login-card h1 {
+  margin: 14px 0 22px;
+  font-size: clamp(21px, 6vw, 27px);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+
+.sklad-login-form {
+  display: grid;
+  gap: 13px;
+}
+
+.sklad-login-form label {
+  gap: 5px;
+  color: #e1d4d6;
+}
+
+.sklad-login-form input:not([type="hidden"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #514147;
+  border-radius: 9px;
+  background: #171416;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+
+.sklad-login-form input:focus-visible {
+  outline: 2px solid #fa8b84;
+  outline-offset: 2px;
+}
+
+.sklad-login-form .btn {
+  min-height: 42px;
+  margin-top: 3px;
+  padding: 9px 14px;
+  border-radius: 9px;
+}
+
+.sklad-login-form [role="alert"] {
+  margin: 0;
+  color: #ffaca5;
+}
+
+.home .sklad-employee {
+  border-color: var(--line, #594447);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.home .sklad-employee #employeeName {
+  min-height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--line, #594447);
+  border-radius: 7px;
+  font-size: 16px;
+}
+
+.home .sklad-employee .ghost-btn {
+  min-height: 36px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
