@@ -184,6 +184,28 @@ function payroll_money($value, bool $optional = false): int
     return (int) $rubles * 100 + (int) str_pad($kopecks, 2, '0');
 }
 
+function fortnight_bonus(DateTimeImmutable $monday): int
+{
+    $total = 0.0;
+    for ($offset = 0; $offset < 14; $offset++) {
+        $day = $monday->modify("+$offset days");
+        $total += 1000000 / (int) $day->format('t');
+    }
+    return (int) round($total);
+}
+
+function work_now(): DateTimeImmutable
+{
+    return new DateTimeImmutable('now', new DateTimeZone('Europe/Moscow'));
+}
+
+function require_work_date(string $date, DateTimeImmutable $now): void
+{
+    if ($date !== $now->format('Y-m-d')) {
+        send_json(403, ['error' => 'Сотрудник может менять отметки только за сегодня по московскому времени.']);
+    }
+}
+
 function handle_payroll(PDO $pdo): void
 {
     $start = $_GET['start'] ?? '';
@@ -193,6 +215,9 @@ function handle_payroll(PDO $pdo): void
     }
     $end = $monday->modify('+13 days')->format('Y-m-d');
     $key = 'payroll:' . $start . ':';
+    $autoBonus = fortnight_bonus($monday);
+    $bonusEnabled = setting($pdo, $key . 'bonus_enabled', '') === '1';
+    $legacyBonus = (int) setting($pdo, $key . 'bonus', '0');
     $dailySalary = (int) setting($pdo, $key . 'daily_salary', '0');
     $overrides = [];
     $dayKeys = [];
@@ -217,7 +242,10 @@ function handle_payroll(PDO $pdo): void
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $payload = read_json();
         $rate = payroll_money($payload['rate'] ?? null);
-        $bonus = payroll_money($payload['bonus'] ?? '', true);
+        $bonusEnabled = $payload['bonusEnabled'] ?? null;
+        if (!is_bool($bonusEnabled)) {
+            send_json(400, ['error' => 'Обновите страницу и выберите, начислять ли премию.']);
+        }
         $extra = payroll_money($payload['extra'] ?? '', true);
         $amounts = $payload['trips'] ?? null;
         if (!is_array($amounts) || array_diff_key($amounts, $trips) || array_diff_key($trips, $amounts)) {
@@ -257,7 +285,9 @@ function handle_payroll(PDO $pdo): void
         $pdo->beginTransaction();
         save_setting($pdo, 'hourly_rate_kopecks', (string) $rate);
         save_setting($pdo, $key . 'rate', (string) $rate);
-        save_setting($pdo, $key . 'bonus', (string) $bonus);
+        save_setting($pdo, $key . 'bonus_enabled', $bonusEnabled ? '1' : '0');
+        save_setting($pdo, $key . 'bonus', '0');
+        $legacyBonus = 0;
         save_setting($pdo, $key . 'extra', (string) $extra);
         foreach ($trips as $date => $amount) {
             save_setting($pdo, 'trip_pay:' . $date, (string) $amount);
@@ -278,7 +308,9 @@ function handle_payroll(PDO $pdo): void
     $rate = setting($pdo, $key . 'rate', setting($pdo, 'hourly_rate_kopecks', ''));
     send_json(200, [
         'rateKopecks' => $rate === '' ? null : (int) $rate,
-        'bonus' => (int) setting($pdo, $key . 'bonus', '0'),
+        'bonusEnabled' => $bonusEnabled,
+        'autoBonus' => $autoBonus,
+        'legacyBonus' => $legacyBonus,
         'extra' => (int) setting($pdo, $key . 'extra', '0'),
         'trips' => (object) $trips,
         'dailySalary' => $dailySalary,
@@ -372,6 +404,7 @@ try {
                 }
                 save_setting($pdo, 'worker_name', $name);
             } elseif (is_bool($payload['fbs'] ?? null)) {
+                require_work_date($date, work_now());
                 save_setting($pdo, 'fbs:' . $date, $payload['fbs'] ? '1' : '0');
             } else {
                 send_json(400, ['error' => 'Укажите имя или отметку доставки.']);
@@ -380,6 +413,7 @@ try {
         send_json(200, [
             'name' => setting($pdo, 'worker_name', 'Лера'),
             'fbs' => setting($pdo, 'fbs:' . $date, '0') === '1',
+            'fbsEditable' => $role === 'worker' && $date === work_now()->format('Y-m-d'),
         ]);
     }
 
@@ -389,7 +423,9 @@ try {
 
     if ($method === 'POST' && $action === 'arrival') {
         $payload = read_json();
+        $now = work_now();
         $date = (string) ($payload['date'] ?? '');
+        require_work_date($date, $now);
         $employee = WORKER;
 
         if ($date === '' || $employee === '') {
@@ -412,7 +448,7 @@ try {
             $payload['id'],
             $date,
             $employee,
-            $payload['arrivalTime'],
+            $now->format(DATE_ATOM),
             $geo['label'],
             $geo['latitude'],
             $geo['longitude'],
@@ -420,12 +456,14 @@ try {
         save_setting($pdo, 'name:' . $payload['id'], setting($pdo, 'worker_name', 'Лера'));
         $pdo->commit();
 
-        send_json(201, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label']]);
+        send_json(201, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label'], 'recordedAt' => $now->format(DATE_ATOM)]);
     }
 
     if ($method === 'POST' && $action === 'leave') {
         $payload = read_json();
+        $now = work_now();
         $date = (string) ($payload['date'] ?? '');
+        require_work_date($date, $now);
         $employee = WORKER;
         $record = find_open_record($pdo, $employee, $date);
 
@@ -441,14 +479,14 @@ try {
              WHERE id = ?'
         );
         $stmt->execute([
-            $payload['leaveTime'],
+            $now->format(DATE_ATOM),
             $geo['label'],
             $geo['latitude'],
             $geo['longitude'],
             $record['id'],
         ]);
 
-        send_json(200, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label']]);
+        send_json(200, ['records' => get_records($pdo, $date, WORKER), 'address' => $geo['label'], 'recordedAt' => $now->format(DATE_ATOM)]);
     }
 
     if ($method === 'DELETE' && $action === 'records') {

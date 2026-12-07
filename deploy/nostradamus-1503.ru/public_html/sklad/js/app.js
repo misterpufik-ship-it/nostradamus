@@ -33,14 +33,17 @@ const formatterDate = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
 });
 
+const formatterWorkDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" });
+
 const formatterTime = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
 });
 
-if (todayLabel) todayLabel.textContent = formatterDate.format(new Date());
-dateFilter.value = toDateKey(new Date());
+if (todayLabel) todayLabel.textContent = formatDateKey(formatterWorkDate.format(new Date()));
+dateFilter.value = formatterWorkDate.format(new Date());
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
@@ -108,7 +111,7 @@ async function loadSettings(date) {
   if (saveFbsDelivery) saveFbsDelivery.disabled = true;
   fbsStatus.textContent = "";
   try {
-    const { name, fbs } = await requestJson(settingsUrl(date));
+    const { name, fbs, fbsEditable } = await requestJson(settingsUrl(date));
     if (request !== settingsRequest) return;
     if (employeeName?.disabled && saveEmployeeName.disabled) {
       employeeName.value = name;
@@ -116,9 +119,13 @@ async function loadSettings(date) {
       saveEmployeeName.disabled = false;
     }
     fbsDelivery.checked = fbs;
-    if (saveFbsDelivery) {
+    if (saveFbsDelivery && fbsEditable) {
       fbsDelivery.disabled = false;
       saveFbsDelivery.disabled = false;
+    } else if (saveFbsDelivery) {
+      fbsStatus.textContent = "Отметку ФБС можно менять только за сегодня (по Москве).";
+    } else {
+      fbsStatus.textContent = fbs ? "Доставка ФБС отмечена" : "Доставка ФБС не отмечена";
     }
   } catch (error) {
     if (request === settingsRequest) fbsStatus.textContent = error.message;
@@ -229,6 +236,10 @@ const payrollResult = document.querySelector("#payrollResult");
 const payrollWeeks = document.querySelector("#payrollWeeks");
 const hourlyRate = document.querySelector("#hourlyRate");
 const payrollBonus = document.querySelector("#payrollBonus");
+const payrollBonusAmount = document.querySelector("#payrollBonusAmount");
+const payrollBonusNote = document.querySelector("#payrollBonusNote");
+let autoBonus = 0;
+let legacyBonus = 0;
 const payrollExtra = document.querySelector("#payrollExtra");
 const payrollDailySalary = document.querySelector("#payrollDailySalary");
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
@@ -301,17 +312,30 @@ function calculatePayrollDay(day, logged, rate, dailySalary) {
   return { worked: 0, pay: mode === "fixed" ? amount : Math.round(dailySalary * amount / 10000), absence: true };
 }
 
+function tripEditor(key, amount) {
+  return `<input class="payroll-trip" data-trip-date="${key}" type="text" inputmode="decimal" maxlength="9"
+            aria-label="Сумма ФБС за ${formatDateKey(key)}, рублей" placeholder="0" value="${amount / 100}">`;
+}
+
+function syncTripFields(trips) {
+  for (const row of payrollWeeks.querySelectorAll("[data-pay-day]")) {
+    const key = row.dataset.payDay;
+    const cell = row.querySelector("[data-fbs-cell]");
+    const hasTrip = Object.hasOwn(trips, key);
+    const input = cell.querySelector("input");
+    if (hasTrip && !input) cell.innerHTML = tripEditor(key, trips[key]);
+    if (!hasTrip && input) cell.textContent = "—";
+  }
+}
+
 function showPayrollWeeks(trips, overrides) {
   payrollWeeks.innerHTML = [0, 7].map((offset, week) => {
     const dates = Array.from({ length: 7 }, (_, day) => shiftedDate(loadedStart, offset + day));
     const rows = dates.map((date) => {
       const key = toDateKey(date);
-      const trip = Object.hasOwn(trips, key)
-        ? `<input class="payroll-trip" data-trip-date="${key}" type="text" inputmode="decimal" maxlength="9"
-                 aria-label="Сумма ФБС за ${formatDateKey(key)}, рублей" placeholder="0" value="${trips[key] / 100}">`
-        : "—";
+      const trip = Object.hasOwn(trips, key) ? tripEditor(key, trips[key]) : "—";
       return `<tr data-pay-day="${key}"><th scope="row">${weekday.format(date)}<small>${formatDateKey(key)}</small></th>
-        <td>${dayEditor(overrides[key])}</td><td data-hours>—</td><td data-pay>—</td><td>${trip}</td></tr>`;
+        <td>${dayEditor(overrides[key])}</td><td data-hours>—</td><td data-pay>—</td><td data-fbs-cell>${trip}</td></tr>`;
     }).join("");
     return `<section class="payroll-week">
       <h3>Неделя ${week + 1} · ${formatDateKey(toDateKey(dates[0]))} — ${formatDateKey(toDateKey(dates[6]))}</h3>
@@ -328,7 +352,7 @@ function renderPayroll() {
   if (!loadedStart || payrollRecords === null) return;
   const durations = dayWork(payrollRecords);
   const rate = moneyInput(hourlyRate);
-  const bonus = moneyInput(payrollBonus, true);
+  const bonus = payrollBonus.checked ? autoBonus : 0;
   const extra = moneyInput(payrollExtra, true);
   const dailySalary = moneyInput(payrollDailySalary, true);
   let workPay = 0, absencePay = 0, tripPay = 0, hours = 0, workedDays = 0;
@@ -394,6 +418,20 @@ function payrollUrl(start) {
   return `${API_BASE}/payroll?start=${encodeURIComponent(start)}`;
 }
 
+async function refreshPayrollTrips() {
+  if (!loadedStart || payrollInputs.disabled) return;
+  const start = loadedStart;
+  const request = payrollRequest;
+  try {
+    const { trips } = await requestJson(payrollUrl(start));
+    if (request !== payrollRequest || payrollInputs.disabled) return;
+    syncTripFields(trips);
+    renderPayroll();
+  } catch {
+    // The next refresh can retry without disturbing an in-progress calculation.
+  }
+}
+
 async function loadPayPeriod() {
   const selected = payrollStart.value;
   if (!selected) return;
@@ -412,7 +450,13 @@ async function loadPayPeriod() {
     if (request !== payrollRequest) return;
     loadedStart = start;
     hourlyRate.value = data.rateKopecks === null ? "" : String(data.rateKopecks / 100);
-    payrollBonus.value = data.bonus ? String(data.bonus / 100) : "";
+    payrollBonus.checked = data.bonusEnabled;
+    autoBonus = data.autoBonus;
+    legacyBonus = data.legacyBonus;
+    payrollBonusAmount.textContent = rubles.format(autoBonus / 100);
+    payrollBonusNote.textContent = legacyBonus > 0
+      ? `Ранее сохранённая ручная премия: ${rubles.format(legacyBonus / 100)}. При новом расчёте учитывается настройка выше.`
+      : "Из 10 000 ₽ в месяц, пропорционально календарным дням периода.";
     payrollExtra.value = data.extra ? String(data.extra / 100) : "";
     payrollDailySalary.value = data.dailySalary ? String(data.dailySalary / 100) : "";
     showPayrollWeeks(data.trips, data.days ?? {});
@@ -425,7 +469,7 @@ async function loadPayPeriod() {
 }
 
 if (payrollStart) {
-  payrollStart.value = toDateKey(new Date());
+  payrollStart.value = formatterWorkDate.format(new Date());
   payrollStart.addEventListener("change", loadPayPeriod);
   for (const [id, offset] of [["previousPayPeriod", -14], ["nextPayPeriod", 14]]) {
     document.querySelector("#" + id).addEventListener("click", () => {
@@ -443,23 +487,33 @@ if (payrollStart) {
     if (!loadedStart) return;
     const start = loadedStart;
     const request = payrollRequest;
-    const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
-      .map(input => [input.dataset.tripDate, input.value.trim()]));
     const days = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-pay-day]")]
       .map(row => [row.dataset.payDay, readPayrollDay(row)]).filter(([, day]) => day.kind !== "auto"));
     payrollInputs.disabled = true;
     payrollResult.textContent = "";
     payrollStatus.textContent = "Рассчитываю зарплату…";
     try {
-      const records = await loadAllRecords();
+      const [records, current] = await Promise.all([loadAllRecords(), requestJson(payrollUrl(start))]);
       if (request !== payrollRequest) return;
+      const currentTripInputs = [...payrollWeeks.querySelectorAll("[data-trip-date]")];
+      const hasNewTrips = Object.keys(current.trips).some(date => !currentTripInputs.some(input => input.dataset.tripDate === date));
+      syncTripFields(current.trips);
+      if (hasNewTrips) {
+        renderPayroll();
+        payrollStatus.textContent = "Появились новые отметки ФБС. Укажите суммы и повторите расчёт.";
+        return;
+      }
+      const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
+        .map(input => [input.dataset.tripDate, input.value.trim()]));
       await requestJson(payrollUrl(start), {
         method: "POST",
-        body: JSON.stringify({ rate: hourlyRate.value.trim(), bonus: payrollBonus.value.trim(),
+        body: JSON.stringify({ rate: hourlyRate.value.trim(), bonusEnabled: payrollBonus.checked,
           extra: payrollExtra.value.trim(), dailySalary: payrollDailySalary.value.trim(), trips, days }),
       });
       if (request === payrollRequest) {
         payrollRecords = records;
+        legacyBonus = 0;
+        payrollBonusNote.textContent = "Из 10 000 ₽ в месяц, пропорционально календарным дням периода.";
         const total = renderPayroll();
         payrollResult.textContent = `К оплате: ${rubles.format(total / 100)}`;
         payrollStatus.textContent = "";
@@ -534,9 +588,10 @@ let renderRequest = 0;
 
 async function render() {
   const request = ++renderRequest;
-  const selectedDate = dateFilter.value || toDateKey(new Date());
+  const selectedDate = dateFilter.value || formatterWorkDate.format(new Date());
   dateFilter.value = selectedDate;
   loadSettings(selectedDate);
+  if (payrollStart) refreshPayrollTrips();
   let visibleRecords = [];
   let allRecords = [];
 
@@ -595,7 +650,7 @@ async function render() {
 
 arrivalBtn?.addEventListener("click", async () => {
   const now = new Date();
-  const dateKey = toDateKey(now);
+  const dateKey = formatterWorkDate.format(now);
 
   const geo = await requireGeoPosition("прихода");
 
@@ -603,15 +658,14 @@ arrivalBtn?.addEventListener("click", async () => {
     return;
   }
 
-  let address;
+  let address, recordedAt;
   setStatus("Определяю адрес и сохраняю отметку…");
   try {
-    ({ address } = await requestJson(`${API_BASE}/arrival`, {
+    ({ address, recordedAt } = await requestJson(`${API_BASE}/arrival`, {
       method: "POST",
       body: JSON.stringify({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
         date: dateKey,
-        arrivalTime: now.toISOString(),
         arrivalGeo: geo,
       }),
     }));
@@ -621,13 +675,13 @@ arrivalBtn?.addEventListener("click", async () => {
   }
 
   dateFilter.value = dateKey;
-  setStatus(`Приход зафиксирован: ${formatterTime.format(now)}. Адрес: ${address}.`);
+  setStatus(`Приход зафиксирован: ${formatterTime.format(new Date(recordedAt))}. Адрес: ${address}.`);
   render();
 });
 
 leaveBtn?.addEventListener("click", async () => {
   const now = new Date();
-  const dateKey = toDateKey(now);
+  const dateKey = formatterWorkDate.format(now);
 
   const geo = await requireGeoPosition("ухода");
 
@@ -635,14 +689,13 @@ leaveBtn?.addEventListener("click", async () => {
     return;
   }
 
-  let records, address;
+  let records, address, recordedAt;
   setStatus("Определяю адрес и сохраняю отметку…");
   try {
-    ({ records, address } = await requestJson(`${API_BASE}/leave`, {
+    ({ records, address, recordedAt } = await requestJson(`${API_BASE}/leave`, {
       method: "POST",
       body: JSON.stringify({
         date: dateKey,
-        leaveTime: now.toISOString(),
         leaveGeo: geo,
       }),
     }));
@@ -653,7 +706,7 @@ leaveBtn?.addEventListener("click", async () => {
 
   dateFilter.value = dateKey;
   const { worked } = calculateTotals(records, dateKey);
-  setStatus(`Уход зафиксирован: ${formatterTime.format(now)}. Отработано за день: ${formatDuration(worked)}. Адрес: ${address}.`);
+  setStatus(`Уход зафиксирован: ${formatterTime.format(new Date(recordedAt))}. Отработано за день: ${formatDuration(worked)}. Адрес: ${address}.`);
   render();
 });
 

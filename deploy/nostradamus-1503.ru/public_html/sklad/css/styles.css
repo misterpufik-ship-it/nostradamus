@@ -322,6 +322,25 @@
   margin-bottom: 12px;
 }
 
+.payroll-bonus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text);
+}
+
+.payroll-bonus input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.payroll-bonus output {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 #payrollInputs {
   min-inline-size: 0;
   margin: 0;
