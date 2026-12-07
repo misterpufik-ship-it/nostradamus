@@ -1,2 +1,55 @@
 @import url("../../main.css?v=2026071006");
 @import url("../../assets/nostradamus-theme.css?v=2026071006");
+
+.home .sklad-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: clamp(5px, 2vw, 12px);
+  margin: 0 0 10px;
+  padding: 8px;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 12px;
+  font-size: clamp(12px, 3.2vw, 14px);
+}
+
+.sklad-inline label,
+.sklad-inline button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.home .sklad-inline #employeeName {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 7px;
+}
+
+.home .sklad-inline .ghost-btn {
+  padding: 7px clamp(6px, 2vw, 12px);
+  font-size: inherit;
+  border-radius: 8px;
+}
+
+.sklad-delivery label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#fbsDelivery {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+#fbsStatus {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+#fbsStatus:empty {
+  display: none;
+}

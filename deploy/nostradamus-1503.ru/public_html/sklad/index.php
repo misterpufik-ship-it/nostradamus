@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=2026071006" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-compact" />
   </head>
   <body>
   <?php if (!$role): ?>
@@ -85,7 +85,7 @@ $role = access_role($values);
             <time class="today" id="todayLabel"></time>
           </div>
 
-          <div class="employee-row">
+          <div class="employee-row sklad-inline">
             <label for="employeeName">Сотрудник</label>
             <input id="employeeName" type="text" value="Лера" maxlength="80" required autocomplete="name" disabled />
             <button class="ghost-btn" id="saveEmployeeName" type="button" disabled>Сохранить имя</button>
@@ -142,11 +142,11 @@ $role = access_role($values);
             </div>
           </div>
 
-          <p>
+          <div class="sklad-inline sklad-delivery">
             <label><input id="fbsDelivery" type="checkbox" disabled /> Доставка ФБС</label>
-            <?php if ($role === 'worker'): ?><button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить доставку</button><?php endif; ?>
-            <span id="fbsStatus" role="status"></span>
-          </p>
+            <?php if ($role === 'worker'): ?><button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить</button><?php endif; ?>
+          </div>
+          <p id="fbsStatus" role="status"></p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -169,7 +169,7 @@ $role = access_role($values);
       </div>
     </main>
 
-    <script src="js/app.js?v=20261207-payroll"></script>
+    <script src="js/app.js?v=20261207-geo"></script>
   <?php endif; ?>
   </body>
 </html>

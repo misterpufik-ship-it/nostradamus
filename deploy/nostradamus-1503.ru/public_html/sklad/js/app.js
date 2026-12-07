@@ -1,6 +1,5 @@
 const WORKDAY_MS = 9 * 60 * 60 * 1000;
 const BALANCE_RESET_AT = new Date("2026-06-01T00:00:00+03:00");
-const GEO_ERROR_TEXT = "Разрешите геопозицию в браузере и попробуйте снова.";
 const ADDRESS_LOOKUP_URL = "https://nominatim.openstreetmap.org/reverse";
 const API_BASE = "api";
 
@@ -157,23 +156,30 @@ saveFbsDelivery?.addEventListener("click", async () => {
   }
 });
 
-function getGeoPosition() {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) {
-      resolve({ ok: false, label: "Геолокация не поддерживается", latitude: null, longitude: null });
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const latitude = Number(position.coords.latitude.toFixed(6));
-        const longitude = Number(position.coords.longitude.toFixed(6));
-        resolve({ ok: true, label: `${latitude}, ${longitude}`, latitude, longitude });
-      },
-      () => resolve({ ok: false, label: "Геопозиция не разрешена", latitude: null, longitude: null }),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
+function requestPosition(options) {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
   });
+}
+
+async function getGeoPosition() {
+  if (!window.isSecureContext || !navigator.geolocation) {
+    throw new Error("Геопозиция недоступна в этом браузере. Откройте страницу в обычной вкладке по HTTPS.");
+  }
+
+  let position;
+  try {
+    position = await requestPosition({ enableHighAccuracy: false, timeout: 12000, maximumAge: 0 });
+  } catch (error) {
+    if (error.code === 1) {
+      throw error;
+    }
+    position = await requestPosition({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+
+  const latitude = Number(position.coords.latitude.toFixed(6));
+  const longitude = Number(position.coords.longitude.toFixed(6));
+  return { label: `${latitude}, ${longitude}`, latitude, longitude };
 }
 
 function buildAddress(parts = {}) {
@@ -189,8 +195,10 @@ async function getAddressFromGeo(latitude, longitude) {
   url.searchParams.set("zoom", "18");
   url.searchParams.set("addressdetails", "1");
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1800);
   try {
-    const response = await fetch(url.toString(), { cache: "no-store" });
+    const response = await fetch(url.toString(), { cache: "no-store", signal: controller.signal });
 
     if (!response.ok) {
       return "";
@@ -200,29 +208,27 @@ async function getAddressFromGeo(latitude, longitude) {
     return buildAddress(data.address);
   } catch {
     return "";
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
 async function requireGeoPosition(actionName) {
-  setStatus(`Получаю геопозицию ${actionName}...`);
-  const geo = await getGeoPosition();
-
-  if (!geo.ok) {
-    setStatus(`${geo.label}. ${GEO_ERROR_TEXT}`, "error");
+  setStatus(`Получаю геопозицию ${actionName}…`);
+  try {
+    const geo = await getGeoPosition();
+    const address = await getAddressFromGeo(geo.latitude, geo.longitude);
+    if (address) geo.label = address;
+    return geo;
+  } catch (error) {
+    const messages = {
+      1: "Доступ к геопозиции заблокирован. Проверьте разрешения сайта и службы геолокации в настройках устройства.",
+      2: "Устройство не смогло определить координаты. Включите службы геолокации и попробуйте снова.",
+      3: "Устройство не успело определить координаты. Попробуйте ещё раз там, где лучше сигнал.",
+    };
+    setStatus(messages[error.code] || error.message || "Не удалось получить координаты.", "error");
     return null;
   }
-
-  setStatus("Определяю адрес на русском языке...");
-  const address = await getAddressFromGeo(geo.latitude, geo.longitude);
-
-  if (address) {
-    geo.label = address;
-    geo.address = address;
-  } else {
-    geo.label = "Улица и дом не найдены";
-  }
-
-  return geo;
 }
 
 function getOpenRecord(records, employee, dateKey) {
