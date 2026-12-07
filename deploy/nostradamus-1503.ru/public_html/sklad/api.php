@@ -84,7 +84,7 @@ function map_record(array $row): array
     return [
         'id' => $row['id'],
         'date' => $row['work_date'],
-        'employee' => $row['employee'],
+        'employee' => $row['display_name'] ?? $row['employee'],
         'arrivalTime' => $row['arrival_time'],
         'arrivalGeo' => [
             'label' => $row['arrival_label'],
@@ -100,6 +100,25 @@ function map_record(array $row): array
     ];
 }
 
+function ensure_settings(PDO $pdo): void
+{
+    $pdo->exec('CREATE TABLE IF NOT EXISTS sklad_settings (setting_key VARCHAR(100) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)');
+}
+
+function setting(PDO $pdo, string $key, string $default): string
+{
+    $stmt = $pdo->prepare('SELECT setting_value FROM sklad_settings WHERE setting_key = ?');
+    $stmt->execute([$key]);
+    $value = $stmt->fetchColumn();
+    return $value === false ? $default : $value;
+}
+
+function save_setting(PDO $pdo, string $key, string $value): void
+{
+    $stmt = $pdo->prepare('REPLACE INTO sklad_settings (setting_key, setting_value) VALUES (?, ?)');
+    $stmt->execute([$key, $value]);
+}
+
 function get_records(PDO $pdo, ?string $date, ?string $employee): array
 {
     $conditions = [];
@@ -113,7 +132,9 @@ function get_records(PDO $pdo, ?string $date, ?string $employee): array
         $params[] = $employee;
     }
     $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
-    $stmt = $pdo->prepare('SELECT * FROM work_records' . $where . ' ORDER BY arrival_time');
+    $nameKey = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? "CONCAT('name:', id)" : "'name:' || id";
+    $stmt = $pdo->prepare("SELECT work_records.*, setting_value AS display_name FROM work_records
+        LEFT JOIN sklad_settings ON setting_key = $nameKey" . $where . ' ORDER BY arrival_time');
     $stmt->execute($params);
     return array_map('map_record', $stmt->fetchAll());
 }
@@ -153,6 +174,33 @@ try {
         send_json(403, ['error' => 'Недостаточно прав.']);
     }
     $pdo = db();
+    ensure_settings($pdo);
+
+    if ($action === 'settings' && in_array($method, ['GET', 'POST'], true)) {
+        $date = $_GET['date'] ?? '';
+        if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+            || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))) {
+            send_json(400, ['error' => 'Выберите корректную дату.']);
+        }
+        if ($method === 'POST') {
+            $payload = read_json();
+            if (array_key_exists('name', $payload)) {
+                $name = is_string($payload['name']) ? trim($payload['name']) : '';
+                if ($name === '' || !preg_match('/^.{1,80}$/uD', $name)) {
+                    send_json(400, ['error' => 'Введите имя длиной до 80 символов.']);
+                }
+                save_setting($pdo, 'worker_name', $name);
+            } elseif (is_bool($payload['fbs'] ?? null)) {
+                save_setting($pdo, 'fbs:' . $date, $payload['fbs'] ? '1' : '0');
+            } else {
+                send_json(400, ['error' => 'Укажите имя или отметку доставки.']);
+            }
+        }
+        send_json(200, [
+            'name' => setting($pdo, 'worker_name', 'Лера'),
+            'fbs' => setting($pdo, 'fbs:' . $date, '0') === '1',
+        ]);
+    }
 
     if ($method === 'GET' && $action === 'records') {
         send_json(200, ['records' => get_records($pdo, $_GET['date'] ?? null, $role === 'worker' ? WORKER : null)]);
@@ -176,6 +224,7 @@ try {
                 id, work_date, employee, arrival_time, arrival_label, arrival_latitude, arrival_longitude
              ) VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
+        $pdo->beginTransaction();
         $stmt->execute([
             $payload['id'],
             $date,
@@ -185,6 +234,8 @@ try {
             $payload['arrivalGeo']['latitude'],
             $payload['arrivalGeo']['longitude'],
         ]);
+        save_setting($pdo, 'name:' . $payload['id'], setting($pdo, 'worker_name', 'Лера'));
+        $pdo->commit();
 
         send_json(201, ['records' => get_records($pdo, $date, WORKER)]);
     }
@@ -222,8 +273,13 @@ try {
             send_json(400, ['error' => 'Дата не указана.']);
         }
 
+        $pdo->beginTransaction();
+        $nameKey = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? "CONCAT('name:', id)" : "'name:' || id";
+        $names = $pdo->prepare("DELETE FROM sklad_settings WHERE setting_key IN (SELECT $nameKey FROM work_records WHERE work_date = ?)");
+        $names->execute([$date]);
         $stmt = $pdo->prepare('DELETE FROM work_records WHERE work_date = ?');
         $stmt->execute([$date]);
+        $pdo->commit();
         send_json(200, ['records' => []]);
     }
 

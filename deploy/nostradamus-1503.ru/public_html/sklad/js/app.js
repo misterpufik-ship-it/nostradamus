@@ -7,6 +7,10 @@ const API_BASE = "api";
 const arrivalBtn = document.querySelector("#arrivalBtn");
 const leaveBtn = document.querySelector("#leaveBtn");
 const employeeName = document.querySelector("#employeeName");
+const saveEmployeeName = document.querySelector("#saveEmployeeName");
+const fbsDelivery = document.querySelector("#fbsDelivery");
+const saveFbsDelivery = document.querySelector("#saveFbsDelivery");
+const fbsStatus = document.querySelector("#fbsStatus");
 const statusText = document.querySelector("#statusText");
 const recordsBody = document.querySelector("#recordsBody");
 const dateFilter = document.querySelector("#dateFilter");
@@ -84,9 +88,74 @@ function formatTime(isoValue) {
   return isoValue ? formatterTime.format(new Date(isoValue)) : "-";
 }
 
-function getEmployee() {
-  return employeeName.value.trim() || "Сотрудник склада";
+function settingsUrl(date) {
+  return `${API_BASE}/settings?date=${encodeURIComponent(date)}`;
 }
+
+let settingsRequest = 0;
+
+async function loadSettings(date) {
+  const request = ++settingsRequest;
+  fbsDelivery.checked = false;
+  fbsDelivery.disabled = true;
+  if (saveFbsDelivery) saveFbsDelivery.disabled = true;
+  fbsStatus.textContent = "";
+  try {
+    const { name, fbs } = await requestJson(settingsUrl(date));
+    if (request !== settingsRequest) return;
+    if (employeeName?.disabled && saveEmployeeName.disabled) {
+      employeeName.value = name;
+      employeeName.disabled = false;
+      saveEmployeeName.disabled = false;
+    }
+    fbsDelivery.checked = fbs;
+    if (saveFbsDelivery) {
+      fbsDelivery.disabled = false;
+      saveFbsDelivery.disabled = false;
+    }
+  } catch (error) {
+    if (request === settingsRequest) fbsStatus.textContent = error.message;
+  }
+}
+
+saveEmployeeName?.addEventListener("click", async () => {
+  saveEmployeeName.disabled = true;
+  try {
+    const { name } = await requestJson(settingsUrl(dateFilter.value), {
+      method: "POST",
+      body: JSON.stringify({ name: employeeName.value }),
+    });
+    employeeName.value = name;
+    setStatus("Имя сохранено.");
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    saveEmployeeName.disabled = false;
+  }
+});
+
+saveFbsDelivery?.addEventListener("click", async () => {
+  const date = dateFilter.value;
+  const request = ++settingsRequest;
+  saveFbsDelivery.disabled = true;
+  fbsDelivery.disabled = true;
+  try {
+    const { fbs } = await requestJson(settingsUrl(date), {
+      method: "POST",
+      body: JSON.stringify({ fbs: fbsDelivery.checked }),
+    });
+    if (request !== settingsRequest) return;
+    fbsDelivery.checked = fbs;
+    fbsStatus.textContent = "Сохранено.";
+  } catch (error) {
+    if (request === settingsRequest) fbsStatus.textContent = error.message;
+  } finally {
+    if (request === settingsRequest) {
+      saveFbsDelivery.disabled = false;
+      fbsDelivery.disabled = false;
+    }
+  }
+});
 
 function getGeoPosition() {
   return new Promise((resolve) => {
@@ -224,6 +293,8 @@ function renderGeo(geo) {
 
 async function render() {
   const selectedDate = dateFilter.value || toDateKey(new Date());
+  dateFilter.value = selectedDate;
+  loadSettings(selectedDate);
   let visibleRecords = [];
   let allRecords = [];
 
@@ -279,7 +350,6 @@ async function render() {
 arrivalBtn?.addEventListener("click", async () => {
   const now = new Date();
   const dateKey = toDateKey(now);
-  const employee = getEmployee();
 
   const geo = await requireGeoPosition("прихода");
 
@@ -293,7 +363,6 @@ arrivalBtn?.addEventListener("click", async () => {
       body: JSON.stringify({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
         date: dateKey,
-        employee,
         arrivalTime: now.toISOString(),
         arrivalGeo: geo,
       }),
@@ -311,7 +380,6 @@ arrivalBtn?.addEventListener("click", async () => {
 leaveBtn?.addEventListener("click", async () => {
   const now = new Date();
   const dateKey = toDateKey(now);
-  const employee = getEmployee();
 
   const geo = await requireGeoPosition("ухода");
 
@@ -324,7 +392,6 @@ leaveBtn?.addEventListener("click", async () => {
       method: "POST",
       body: JSON.stringify({
         date: dateKey,
-        employee,
         leaveTime: now.toISOString(),
         leaveGeo: geo,
       }),

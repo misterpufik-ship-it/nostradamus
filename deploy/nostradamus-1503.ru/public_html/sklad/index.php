@@ -90,7 +90,8 @@ $role = access_role($values);
 
           <div class="employee-row">
             <label for="employeeName">Сотрудник</label>
-            <input id="employeeName" type="text" value="<?= WORKER ?>" readonly placeholder="Введите имя сотрудника" autocomplete="name" />
+            <input id="employeeName" type="text" value="Лера" maxlength="80" required autocomplete="name" disabled />
+            <button class="ghost-btn" id="saveEmployeeName" type="button" disabled>Сохранить имя</button>
           </div>
 
           <div class="actions">
@@ -126,6 +127,11 @@ $role = access_role($values);
             </div>
           </div>
 
+          <p>
+            <label><input id="fbsDelivery" type="checkbox" disabled /> Доставка ФБС</label>
+            <?php if ($role === 'worker'): ?><button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить доставку</button><?php endif; ?>
+            <span id="fbsStatus" role="status"></span>
+          </p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -148,7 +154,7 @@ $role = access_role($values);
       </div>
     </main>
 
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=20261207-fbs"></script>
   <?php endif; ?>
   </body>
 </html>
