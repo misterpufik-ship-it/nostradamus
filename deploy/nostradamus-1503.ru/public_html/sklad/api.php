@@ -170,11 +170,26 @@ try {
     $action = $_GET['action'] ?? '';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-    if (($method === 'POST' && $role !== 'worker') || ($method === 'DELETE' && $role !== 'owner')) {
+    if (($action === 'payroll' && $role !== 'owner')
+        || ($action !== 'payroll' && $method === 'POST' && $role !== 'worker')
+        || ($method === 'DELETE' && $role !== 'owner')) {
         send_json(403, ['error' => 'Недостаточно прав.']);
     }
     $pdo = db();
     ensure_settings($pdo);
+
+    if ($action === 'payroll' && in_array($method, ['GET', 'POST'], true)) {
+        if ($method === 'POST') {
+            $rate = read_json()['rate'] ?? null;
+            if (!is_string($rate) || !preg_match('/^\d{1,6}(?:[.,]\d{1,2})?$/D', $rate)) {
+                send_json(400, ['error' => 'Введите ставку в рублях с точностью до копеек.']);
+            }
+            $kopecks = (int) round((float) str_replace(',', '.', $rate) * 100);
+            save_setting($pdo, 'hourly_rate_kopecks', (string) $kopecks);
+        }
+        $stored = setting($pdo, 'hourly_rate_kopecks', '');
+        send_json(200, ['rateKopecks' => $stored === '' ? null : (int) $stored]);
+    }
 
     if ($action === 'settings' && in_array($method, ['GET', 'POST'], true)) {
         $date = $_GET['date'] ?? '';

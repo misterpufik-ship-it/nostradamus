@@ -78,13 +78,10 @@ $role = access_role($values);
         </h1>
       </header>
 
-      <p class="home-subtitle">Учёт прихода и ухода с фиксацией геолокации</p>
-
       <div class="service-content">
         <?php if ($role === 'worker'): ?>
         <section class="service-section">
           <div class="section-head">
-            <h2>Учет прихода и ухода</h2>
             <time class="today" id="todayLabel"></time>
           </div>
 
@@ -105,7 +102,7 @@ $role = access_role($values);
 
         <section class="stats-grid" aria-label="Итоги за выбранный день">
           <article class="stat-card">
-            <span>На рабочем месте</span>
+            <span>Отработано за день</span>
             <strong id="workedToday">0 ч 00 мин</strong>
           </article>
           <article class="stat-card">
@@ -118,6 +115,24 @@ $role = access_role($values);
           </article>
         </section>
 
+        <?php if ($role === 'owner'): ?>
+        <section class="records-section" id="payroll">
+          <h2>Расчёт зарплаты</h2>
+          <form id="hourlyRateForm">
+            <label>Ставка, ₽/час <input id="hourlyRate" inputmode="decimal" maxlength="9" required disabled /></label>
+            <button class="ghost-btn" id="saveHourlyRate" disabled>Сохранить ставку</button>
+            <span id="payrollStatus" role="status"></span>
+          </form>
+          <p><label>Месяц <input id="payrollMonth" type="month" required /></label></p>
+          <div class="table-wrap">
+            <table aria-label="Зарплата по дням">
+              <thead><tr><th>Дата</th><th>Отработано</th><th>Начислено</th></tr></thead>
+              <tbody id="payrollDays"></tbody>
+              <tfoot><tr><th>Итого за месяц</th><td id="payrollHours">—</td><td id="payrollAmount">—</td></tr></tfoot>
+            </table>
+          </div>
+        </section>
+        <?php endif; ?>
         <section class="records-section">
           <div class="section-toolbar">
             <h2>Отметки по дням</h2>
@@ -154,7 +169,7 @@ $role = access_role($values);
       </div>
     </main>
 
-    <script src="js/app.js?v=20261207-fbs"></script>
+    <script src="js/app.js?v=20261207-payroll"></script>
   <?php endif; ?>
   </body>
 </html>

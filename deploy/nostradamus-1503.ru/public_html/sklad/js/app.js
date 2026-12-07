@@ -237,6 +237,75 @@ function calculateWorked(record) {
   return Math.max(0, new Date(record.leaveTime) - new Date(record.arrivalTime));
 }
 
+const payrollMonth = document.querySelector("#payrollMonth");
+const hourlyRate = document.querySelector("#hourlyRate");
+const saveHourlyRate = document.querySelector("#saveHourlyRate");
+const payrollStatus = document.querySelector("#payrollStatus");
+const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
+let rateKopecks = null;
+let payrollRecords = null;
+
+function payrollByDay(records, month, rate) {
+  const durations = new Map();
+  for (const record of records) {
+    const worked = calculateWorked(record);
+    if (record.date.slice(0, 7) !== month || !(worked > 0)) continue;
+    durations.set(record.date, (durations.get(record.date) ?? 0) + worked);
+  }
+  return [...durations].sort(([a], [b]) => a.localeCompare(b)).map(([date, worked]) => ({
+    date, worked, pay: rate === null ? null : Math.round(worked * rate / 3600000),
+  }));
+}
+
+function renderPayroll() {
+  if (!payrollMonth || payrollRecords === null) return;
+  const days = payrollByDay(payrollRecords, payrollMonth.value, rateKopecks);
+  document.querySelector("#payrollDays").innerHTML = days.map(({ date, worked, pay }) =>
+    `<tr><td>${formatDateKey(date)}</td><td>${formatDuration(worked)}</td><td>${pay === null ? "—" : rubles.format(pay / 100)}</td></tr>`,
+  ).join("") || '<tr><td colspan="3">Закрытых отметок за месяц пока нет.</td></tr>';
+  document.querySelector("#payrollHours").textContent = formatDuration(days.reduce((total, day) => total + day.worked, 0));
+  document.querySelector("#payrollAmount").textContent = rateKopecks === null
+    ? "—" : rubles.format(days.reduce((total, day) => total + day.pay, 0) / 100);
+}
+
+async function loadHourlyRate() {
+  try {
+    ({ rateKopecks } = await requestJson(`${API_BASE}/payroll`));
+    hourlyRate.value = rateKopecks === null ? "" : String(rateKopecks / 100);
+    hourlyRate.disabled = false;
+    saveHourlyRate.disabled = false;
+    renderPayroll();
+  } catch (error) {
+    payrollStatus.textContent = error.message;
+  }
+}
+
+document.querySelector("#hourlyRateForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const rate = hourlyRate.value.trim();
+  saveHourlyRate.disabled = true;
+  hourlyRate.disabled = true;
+  try {
+    ({ rateKopecks } = await requestJson(`${API_BASE}/payroll`, {
+      method: "POST", body: JSON.stringify({ rate }),
+    }));
+    hourlyRate.value = String(rateKopecks / 100);
+    payrollStatus.textContent = "Ставка сохранена.";
+    renderPayroll();
+  } catch (error) {
+    payrollStatus.textContent = error.message;
+  } finally {
+    hourlyRate.disabled = false;
+    saveHourlyRate.disabled = false;
+  }
+});
+
+if (payrollMonth) {
+  payrollMonth.value = toDateKey(new Date()).slice(0, 7);
+  payrollMonth.addEventListener("change", renderPayroll);
+  loadHourlyRate();
+}
+
 function isClosedRecord(record) {
   return Boolean(record.arrivalTime && record.leaveTime);
 }
@@ -300,6 +369,8 @@ async function render() {
 
   try {
     [visibleRecords, allRecords] = await Promise.all([loadRecords(selectedDate), loadAllRecords()]);
+    payrollRecords = allRecords;
+    renderPayroll();
   } catch (error) {
     setStatus(error.message, "error");
   }
@@ -387,22 +458,24 @@ leaveBtn?.addEventListener("click", async () => {
     return;
   }
 
+  let records;
   try {
-    await requestJson(`${API_BASE}/leave`, {
+    ({ records } = await requestJson(`${API_BASE}/leave`, {
       method: "POST",
       body: JSON.stringify({
         date: dateKey,
         leaveTime: now.toISOString(),
         leaveGeo: geo,
       }),
-    });
+    }));
   } catch (error) {
     setStatus(error.message, "error");
     return;
   }
 
   dateFilter.value = dateKey;
-  setStatus(`Уход зафиксирован: ${formatterTime.format(now)}. Гео: ${geo.label}.`);
+  const { worked } = calculateTotals(records, dateKey);
+  setStatus(`Уход зафиксирован: ${formatterTime.format(now)}. Отработано за день: ${formatDuration(worked)}.`);
   render();
 });
 
@@ -423,4 +496,4 @@ clearDayBtn?.addEventListener("click", async () => {
 
 dateFilter.addEventListener("change", render);
 render();
-setStatus("Готово к отметке. При первом нажатии разрешите доступ к геопозиции.");
+if (arrivalBtn) setStatus("Готово к отметке. При первом нажатии разрешите доступ к геопозиции.");

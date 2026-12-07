@@ -8,6 +8,7 @@ DirectoryIndex index.php
   RewriteRule ^api/arrival$ api.php?action=arrival [QSA,L]
   RewriteRule ^api/leave$ api.php?action=leave [QSA,L]
   RewriteRule ^api/settings$ api.php?action=settings [QSA,L]
+  RewriteRule ^api/payroll$ api.php?action=payroll [QSA,L]
 </IfModule>
 
 <IfModule mod_headers.c>
