@@ -9,6 +9,15 @@ const saveEmployeeName = document.querySelector("#saveEmployeeName");
 const fbsDelivery = document.querySelector("#fbsDelivery");
 const saveFbsDelivery = document.querySelector("#saveFbsDelivery");
 const fbsStatus = document.querySelector("#fbsStatus");
+const employeeNameStatus = document.querySelector("#employeeNameStatus");
+const skladToast = document.querySelector("#skladToast");
+let toastTimer;
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  skladToast.textContent = message;
+  toastTimer = setTimeout(() => { skladToast.textContent = ""; }, 3200);
+}
 const statusText = document.querySelector("#statusText");
 const recordsBody = document.querySelector("#recordsBody");
 const dateFilter = document.querySelector("#dateFilter");
@@ -124,9 +133,10 @@ saveEmployeeName?.addEventListener("click", async () => {
       body: JSON.stringify({ name: employeeName.value }),
     });
     employeeName.value = name;
-    setStatus("Имя сохранено.");
+    employeeNameStatus.textContent = "";
+    showToast("Имя сохранено");
   } catch (error) {
-    setStatus(error.message, "error");
+    employeeNameStatus.textContent = error.message;
   } finally {
     saveEmployeeName.disabled = false;
   }
@@ -144,7 +154,8 @@ saveFbsDelivery?.addEventListener("click", async () => {
     });
     if (request !== settingsRequest) return;
     fbsDelivery.checked = fbs;
-    fbsStatus.textContent = "Сохранено.";
+    fbsStatus.textContent = "";
+    showToast("Доставка ФБС сохранена");
   } catch (error) {
     if (request === settingsRequest) fbsStatus.textContent = error.message;
   } finally {
@@ -464,16 +475,20 @@ leaveBtn?.addEventListener("click", async () => {
 
 clearDayBtn?.addEventListener("click", async () => {
   const selectedDate = dateFilter.value;
-  if (!window.confirm("Удалить все отметки за выбранный день?")) return;
+  if (!selectedDate || !window.confirm(`Очистить ${formatDateKey(selectedDate)}? Будут удалены отметки и доставка ФБС за эту дату.`)) return;
 
+  clearDayBtn.disabled = true;
   try {
     await requestJson(`${API_BASE}/records?date=${encodeURIComponent(selectedDate)}`, { method: "DELETE" });
   } catch (error) {
     setStatus(error.message, "error");
     return;
+  } finally {
+    clearDayBtn.disabled = false;
   }
 
-  setStatus("Отметки за выбранный день очищены.");
+  setStatus("");
+  showToast("Данные за выбранный день удалены");
   render();
 });
 

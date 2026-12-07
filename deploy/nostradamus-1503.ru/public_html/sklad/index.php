@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-entry" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-panel" />
   </head>
   <body>
   <?php if (!$role): ?>
@@ -86,19 +86,12 @@ $role = access_role($values);
             <time class="today" id="todayLabel"></time>
           </div>
 
-          <div class="employee-row sklad-inline sklad-employee">
-            <label for="employeeName">Сотрудник</label>
-            <input id="employeeName" type="text" value="Лера" maxlength="80" required autocomplete="name" disabled />
-            <button class="ghost-btn" id="saveEmployeeName" type="button" disabled>Сохранить имя</button>
-          </div>
-
           <div class="actions">
             <button class="btn btn-start" id="arrivalBtn" type="button">Пришел на рабочее место</button>
             <button class="btn btn-end" id="leaveBtn" type="button">Ушел с рабочего места</button>
           </div>
 
           <p class="status" id="statusText" role="status">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
-          <small>Адреса: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
         </section>
         <?php else: ?><p class="status" id="statusText"></p><?php endif; ?>
 
@@ -140,7 +133,7 @@ $role = access_role($values);
             <h2>Отметки по дням</h2>
             <div class="toolbar-actions">
               <input id="dateFilter" type="date" aria-label="Выбрать дату" />
-              <?php if ($role === 'owner'): ?><button class="ghost-btn" id="clearDayBtn" type="button">Очистить день</button><?php endif; ?>
+              <?php if ($role === 'owner'): ?><button class="ghost-btn sklad-clear-day" id="clearDayBtn" type="button">Очистить выбранный день</button><?php endif; ?>
             </div>
           </div>
 
@@ -167,11 +160,24 @@ $role = access_role($values);
               <tbody id="recordsBody"></tbody>
             </table>
           </div>
+          <footer class="sklad-map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></footer>
         </section>
+        <?php if ($role === 'worker'): ?>
+        <details class="sklad-employee-settings">
+          <summary>Настройки сотрудника</summary>
+          <div class="employee-row sklad-inline sklad-employee">
+            <label for="employeeName">Имя</label>
+            <input id="employeeName" type="text" value="Лера" maxlength="80" required autocomplete="name" disabled />
+            <button class="ghost-btn" id="saveEmployeeName" type="button" disabled>Сохранить имя</button>
+          </div>
+          <p id="employeeNameStatus" role="status"></p>
+        </details>
+        <?php endif; ?>
       </div>
+      <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261207-address"></script>
+    <script src="js/app.js?v=20261207-panel"></script>
   <?php endif; ?>
   </body>
 </html>

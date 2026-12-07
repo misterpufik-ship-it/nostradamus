@@ -359,6 +359,8 @@ try {
         $names->execute([$date]);
         $stmt = $pdo->prepare('DELETE FROM work_records WHERE work_date = ?');
         $stmt->execute([$date]);
+        $delivery = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key = ?');
+        $delivery->execute(['fbs:' . $date]);
         $pdo->commit();
         send_json(200, ['records' => []]);
     }

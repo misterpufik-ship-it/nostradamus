@@ -54,6 +54,70 @@
   display: none;
 }
 
+.home .sklad-delivery {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.sklad-employee-settings {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #594447);
+  border-radius: 12px;
+}
+
+.sklad-employee-settings summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sklad-employee-settings .sklad-employee {
+  margin: 10px 0 0;
+  max-width: 420px;
+}
+
+#employeeNameStatus {
+  margin: 8px 0 0;
+}
+
+#employeeNameStatus:empty {
+  display: none;
+}
+
+.sklad-map-credit {
+  margin-top: 8px;
+  font-size: 11px;
+}
+
+.sklad-map-credit a {
+  color: var(--text-muted, inherit);
+}
+
+.home .sklad-clear-day {
+  color: #f58d85;
+}
+
+.sklad-toast {
+  position: fixed;
+  z-index: 5;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 28px);
+  padding: 10px 14px;
+  border: 1px solid #5b9978;
+  border-radius: 10px;
+  background: #183b2b;
+  color: #fff;
+  box-shadow: 0 8px 25px #0005;
+  pointer-events: none;
+}
+
+.sklad-toast:empty {
+  opacity: 0;
+}
+
 .sklad-login {
   box-sizing: border-box;
   display: grid;
