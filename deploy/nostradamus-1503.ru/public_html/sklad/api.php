@@ -172,6 +172,68 @@ function save_setting(PDO $pdo, string $key, string $value): void
     $stmt->execute([$key, $value]);
 }
 
+function payroll_money($value, bool $optional = false): int
+{
+    if ($optional && $value === '') {
+        return 0;
+    }
+    if (!is_string($value) || !preg_match('/^\d{1,6}(?:[.,]\d{1,2})?$/D', $value)) {
+        send_json(400, ['error' => 'Введите суммы в рублях с точностью до копеек.']);
+    }
+    [$rubles, $kopecks] = array_pad(explode('.', str_replace(',', '.', $value)), 2, '');
+    return (int) $rubles * 100 + (int) str_pad($kopecks, 2, '0');
+}
+
+function handle_payroll(PDO $pdo): void
+{
+    $start = $_GET['start'] ?? '';
+    $monday = is_string($start) ? DateTimeImmutable::createFromFormat('!Y-m-d', $start) : false;
+    if (!$monday || $monday->format('Y-m-d') !== $start || $monday->format('N') !== '1') {
+        send_json(400, ['error' => 'Выберите понедельник начала расчёта.']);
+    }
+    $end = $monday->modify('+13 days')->format('Y-m-d');
+    $key = 'payroll:' . $start . ':';
+    $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM sklad_settings WHERE setting_key BETWEEN ? AND ?");
+    $stmt->execute(['fbs:' . $start, 'fbs:' . $end]);
+    $trips = [];
+    foreach ($stmt->fetchAll() as $row) {
+        if ($row['setting_value'] === '1') {
+            $date = substr($row['setting_key'], 4);
+            $trips[$date] = (int) setting($pdo, 'trip_pay:' . $date, '0');
+        }
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $payload = read_json();
+        $rate = payroll_money($payload['rate'] ?? null);
+        $bonus = payroll_money($payload['bonus'] ?? '', true);
+        $extra = payroll_money($payload['extra'] ?? '', true);
+        $amounts = $payload['trips'] ?? null;
+        if (!is_array($amounts) || array_diff_key($amounts, $trips) || array_diff_key($trips, $amounts)) {
+            send_json(409, ['error' => 'Отметки ФБС изменились. Откройте период заново и проверьте суммы.']);
+        }
+        foreach ($amounts as $date => $amount) {
+            $trips[$date] = payroll_money($amount, true);
+        }
+        $pdo->beginTransaction();
+        save_setting($pdo, 'hourly_rate_kopecks', (string) $rate);
+        save_setting($pdo, $key . 'rate', (string) $rate);
+        save_setting($pdo, $key . 'bonus', (string) $bonus);
+        save_setting($pdo, $key . 'extra', (string) $extra);
+        foreach ($trips as $date => $amount) {
+            save_setting($pdo, 'trip_pay:' . $date, (string) $amount);
+        }
+        $pdo->commit();
+    }
+    $rate = setting($pdo, $key . 'rate', setting($pdo, 'hourly_rate_kopecks', ''));
+    send_json(200, [
+        'rateKopecks' => $rate === '' ? null : (int) $rate,
+        'bonus' => (int) setting($pdo, $key . 'bonus', '0'),
+        'extra' => (int) setting($pdo, $key . 'extra', '0'),
+        'trips' => (object) $trips,
+    ]);
+}
+
 function get_records(PDO $pdo, ?string $date, ?string $employee): array
 {
     $conditions = [];
@@ -240,16 +302,7 @@ try {
     ensure_settings($pdo);
 
     if ($action === 'payroll' && in_array($method, ['GET', 'POST'], true)) {
-        if ($method === 'POST') {
-            $rate = read_json()['rate'] ?? null;
-            if (!is_string($rate) || !preg_match('/^\d{1,6}(?:[.,]\d{1,2})?$/D', $rate)) {
-                send_json(400, ['error' => 'Введите ставку в рублях с точностью до копеек.']);
-            }
-            $kopecks = (int) round((float) str_replace(',', '.', $rate) * 100);
-            save_setting($pdo, 'hourly_rate_kopecks', (string) $kopecks);
-        }
-        $stored = setting($pdo, 'hourly_rate_kopecks', '');
-        send_json(200, ['rateKopecks' => $stored === '' ? null : (int) $stored]);
+        handle_payroll($pdo);
     }
 
     if ($action === 'settings' && in_array($method, ['GET', 'POST'], true)) {
@@ -359,8 +412,8 @@ try {
         $names->execute([$date]);
         $stmt = $pdo->prepare('DELETE FROM work_records WHERE work_date = ?');
         $stmt->execute([$date]);
-        $delivery = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key = ?');
-        $delivery->execute(['fbs:' . $date]);
+        $delivery = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key IN (?, ?)');
+        $delivery->execute(['fbs:' . $date, 'trip_pay:' . $date]);
         $pdo->commit();
         send_json(200, ['records' => []]);
     }

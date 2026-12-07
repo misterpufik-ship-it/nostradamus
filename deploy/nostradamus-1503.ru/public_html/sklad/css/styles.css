@@ -280,7 +280,7 @@
   font-size: clamp(1.1rem, 2vw, 1.35rem);
 }
 
-.sklad-dashboard :is(.actions, .toolbar-actions, .sklad-payroll-controls, #hourlyRateForm) {
+.sklad-dashboard :is(.actions, .toolbar-actions, .sklad-payroll-controls) {
   display: flex;
   flex-flow: row wrap;
   align-items: end;
@@ -316,6 +316,76 @@
 
 .sklad-dashboard #hourlyRate {
   width: 110px;
+}
+
+.payroll-period {
+  margin-bottom: 12px;
+}
+
+#payrollInputs {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#payrollInputs legend {
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sklad-dashboard :is(#payrollBonus, #payrollExtra, .payroll-trip) {
+  width: 94px;
+}
+
+.payroll-week h3 {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+.payroll-week th[scope="row"] {
+  text-transform: capitalize;
+}
+
+.payroll-week small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
+.sklad-dashboard #payroll .payroll-week table {
+  min-width: 360px;
+}
+
+.payroll-totals {
+  max-width: 430px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.payroll-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 3px;
+}
+
+.payroll-totals > div:last-child {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.payroll-totals dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .sklad-dashboard :is(input, button, summary, a):focus-visible {

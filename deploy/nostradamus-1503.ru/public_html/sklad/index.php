@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-dashboard" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-fortnight" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -112,21 +112,25 @@ $role = access_role($values);
         <?php if ($role === 'owner'): ?>
         <section class="records-section" id="payroll">
           <h2>Расчёт зарплаты</h2>
-          <div class="sklad-payroll-controls">
-            <form id="hourlyRateForm">
-              <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required disabled /></label>
-              <button class="ghost-btn" id="saveHourlyRate" disabled>Сохранить ставку</button>
-            </form>
-            <label>Месяц <input id="payrollMonth" type="month" required /></label>
+          <div class="sklad-payroll-controls payroll-period">
+            <button class="ghost-btn" type="button" id="previousPayPeriod">← 2 недели</button>
+            <label>Начало периода (понедельник) <input id="payrollStart" type="date" required /></label>
+            <button class="ghost-btn" type="button" id="nextPayPeriod">2 недели →</button>
           </div>
-          <p id="payrollStatus" role="status"></p>
-          <div class="table-wrap">
-            <table aria-label="Зарплата по дням">
-              <thead><tr><th>Дата</th><th>Отработано</th><th>Начислено</th></tr></thead>
-              <tbody id="payrollDays"></tbody>
-              <tfoot><tr><th>Итого за месяц</th><td id="payrollHours">—</td><td id="payrollAmount">—</td></tr></tfoot>
-            </table>
-          </div>
+          <form id="payrollForm">
+            <fieldset id="payrollInputs" disabled>
+              <legend>Суммы за период</legend>
+              <div class="sklad-payroll-controls">
+                <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required /></label>
+                <label>Премия, ₽ <input id="payrollBonus" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
+                <label>Дополнительно, ₽ <input id="payrollExtra" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
+              </div>
+              <div id="payrollWeeks"></div>
+              <dl id="payrollTotals" class="payroll-totals"></dl>
+              <button class="ghost-btn" type="submit">Сохранить расчёт</button>
+            </fieldset>
+            <p id="payrollStatus" role="status"></p>
+          </form>
         </section>
         <?php endif; ?>
         <section class="records-section">
@@ -178,7 +182,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261207-panel"></script>
+    <script src="js/app.js?v=20261207-fortnight"></script>
   <?php endif; ?>
   </body>
 </html>

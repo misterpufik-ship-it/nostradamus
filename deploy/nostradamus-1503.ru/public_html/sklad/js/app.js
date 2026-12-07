@@ -221,73 +221,182 @@ function calculateWorked(record) {
   return Math.max(0, new Date(record.leaveTime) - new Date(record.arrivalTime));
 }
 
-const payrollMonth = document.querySelector("#payrollMonth");
-const hourlyRate = document.querySelector("#hourlyRate");
-const saveHourlyRate = document.querySelector("#saveHourlyRate");
+const payrollStart = document.querySelector("#payrollStart");
+const payrollForm = document.querySelector("#payrollForm");
+const payrollInputs = document.querySelector("#payrollInputs");
 const payrollStatus = document.querySelector("#payrollStatus");
+const payrollWeeks = document.querySelector("#payrollWeeks");
+const hourlyRate = document.querySelector("#hourlyRate");
+const payrollBonus = document.querySelector("#payrollBonus");
+const payrollExtra = document.querySelector("#payrollExtra");
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
-let rateKopecks = null;
+const weekday = new Intl.DateTimeFormat("ru-RU", { weekday: "long" });
 let payrollRecords = null;
+let loadedStart = "";
+let payrollRequest = 0;
 
-function payrollByDay(records, month, rate) {
+function shiftedDate(key, offset) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(year, month - 1, day + offset);
+}
+
+function moneyInput(input, optional = false) {
+  const value = input.value.trim();
+  if (optional && !value) return 0;
+  if (!/^\d{1,6}(?:[.,]\d{1,2})?$/.test(value)) return null;
+  return Math.round(Number(value.replace(",", ".")) * 100);
+}
+
+function dayWork(records) {
   const durations = new Map();
   for (const record of records) {
     const worked = calculateWorked(record);
-    if (record.date.slice(0, 7) !== month || !(worked > 0)) continue;
-    durations.set(record.date, (durations.get(record.date) ?? 0) + worked);
+    if (worked > 0) durations.set(record.date, (durations.get(record.date) ?? 0) + worked);
   }
-  return [...durations].sort(([a], [b]) => a.localeCompare(b)).map(([date, worked]) => ({
-    date, worked, pay: rate === null ? null : Math.round(worked * rate / 3600000),
-  }));
+  return durations;
+}
+
+function showPayrollWeeks(trips) {
+  payrollWeeks.innerHTML = [0, 7].map((offset, week) => {
+    const dates = Array.from({ length: 7 }, (_, day) => shiftedDate(loadedStart, offset + day));
+    const rows = dates.map((date) => {
+      const key = toDateKey(date);
+      const trip = Object.hasOwn(trips, key)
+        ? `<input class="payroll-trip" data-trip-date="${key}" type="text" inputmode="decimal" maxlength="9"
+                 aria-label="Сумма ФБС за ${formatDateKey(key)}, рублей" placeholder="0" value="${trips[key] / 100}">`
+        : "—";
+      return `<tr data-pay-day="${key}"><th scope="row">${weekday.format(date)}<small>${formatDateKey(key)}</small></th>
+        <td data-hours>—</td><td data-pay>—</td><td>${trip}</td></tr>`;
+    }).join("");
+    return `<section class="payroll-week">
+      <h3>Неделя ${week + 1} · ${formatDateKey(toDateKey(dates[0]))} — ${formatDateKey(toDateKey(dates[6]))}</h3>
+      <div class="table-wrap"><table><thead><tr><th>День</th><th>Часы</th><th>Оплата часов</th><th>ФБС, ₽</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot>
+        <tr><th>Итого за неделю</th><td data-week-hours>—</td><td data-week-pay>—</td><td data-week-trips>—</td></tr>
+        <tr><th colspan="3">Оплата часов и ФБС</th><td data-week-total>—</td></tr>
+      </tfoot></table></div>
+    </section>`;
+  }).join("");
 }
 
 function renderPayroll() {
-  if (!payrollMonth || payrollRecords === null) return;
-  const days = payrollByDay(payrollRecords, payrollMonth.value, rateKopecks);
-  document.querySelector("#payrollDays").innerHTML = days.map(({ date, worked, pay }) =>
-    `<tr><td>${formatDateKey(date)}</td><td>${formatDuration(worked)}</td><td>${pay === null ? "—" : rubles.format(pay / 100)}</td></tr>`,
-  ).join("") || '<tr><td colspan="3">Закрытых отметок за месяц пока нет.</td></tr>';
-  document.querySelector("#payrollHours").textContent = formatDuration(days.reduce((total, day) => total + day.worked, 0));
-  document.querySelector("#payrollAmount").textContent = rateKopecks === null
-    ? "—" : rubles.format(days.reduce((total, day) => total + day.pay, 0) / 100);
+  if (!loadedStart || payrollRecords === null) return;
+  const durations = dayWork(payrollRecords);
+  const rate = moneyInput(hourlyRate);
+  const bonus = moneyInput(payrollBonus, true);
+  const extra = moneyInput(payrollExtra, true);
+  let workPay = 0, tripPay = 0, hours = 0, workedDays = 0, validTrips = true;
+  const money = (amount) => amount === null ? "—" : rubles.format(amount / 100);
+
+  for (const week of payrollWeeks.querySelectorAll(".payroll-week")) {
+    let weeklyHours = 0, weeklyPay = 0, weeklyTrips = 0, validWeeklyTrips = true;
+    for (const row of week.querySelectorAll("[data-pay-day]")) {
+      const worked = durations.get(row.dataset.payDay) ?? 0;
+      const pay = Math.round(worked * (rate ?? 0) / 3600000);
+      const trip = row.querySelector("[data-trip-date]");
+      const amount = trip ? moneyInput(trip, true) : 0;
+      if (amount === null) validWeeklyTrips = false;
+      weeklyHours += worked;
+      weeklyPay += pay;
+      weeklyTrips += amount ?? 0;
+      if (worked > 0) workedDays += 1;
+      row.querySelector("[data-hours]").textContent = formatDuration(worked);
+      row.querySelector("[data-pay]").textContent = money(rate === null ? null : pay);
+    }
+    week.querySelector("[data-week-hours]").textContent = formatDuration(weeklyHours);
+    week.querySelector("[data-week-pay]").textContent = money(rate === null ? null : weeklyPay);
+    week.querySelector("[data-week-trips]").textContent = money(validWeeklyTrips ? weeklyTrips : null);
+    week.querySelector("[data-week-total]").textContent = money(rate !== null && validWeeklyTrips ? weeklyPay + weeklyTrips : null);
+    hours += weeklyHours;
+    workPay += weeklyPay;
+    tripPay += weeklyTrips;
+    validTrips = validTrips && validWeeklyTrips;
+  }
+
+  const subtotal = rate !== null && bonus !== null && extra !== null && validTrips
+    ? workPay + tripPay + bonus + extra : null;
+  const surcharge = subtotal === null ? null : Math.round(subtotal * 3 / 100);
+  const total = subtotal === null ? null : subtotal + surcharge;
+  document.querySelector("#payrollTotals").innerHTML = [
+    ["Отработано за две недели", `${workedDays} дн. · ${formatDuration(hours)}`],
+    ["Оплата часов", money(rate === null ? null : workPay)],
+    ["Поездки ФБС", money(validTrips ? tripPay : null)],
+    ["Премия", money(bonus)],
+    ["Дополнительно", money(extra)],
+    ["Итого до надбавки", money(subtotal)],
+    ["Безнал от юрлица · 3%", money(surcharge)],
+    ["К оплате", money(total)],
+  ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
 }
 
-async function loadHourlyRate() {
+function payrollUrl(start) {
+  return `${API_BASE}/payroll?start=${encodeURIComponent(start)}`;
+}
+
+async function loadPayPeriod() {
+  const selected = payrollStart.value;
+  if (!selected) return;
+  const date = shiftedDate(selected, 0);
+  const start = toDateKey(shiftedDate(selected, -((date.getDay() + 6) % 7)));
+  const request = ++payrollRequest;
+  payrollStart.value = start;
+  payrollInputs.disabled = true;
+  loadedStart = "";
+  payrollWeeks.textContent = "";
+  document.querySelector("#payrollTotals").textContent = "";
+  payrollStatus.textContent = "Загрузка расчёта…";
   try {
-    ({ rateKopecks } = await requestJson(`${API_BASE}/payroll`));
-    hourlyRate.value = rateKopecks === null ? "" : String(rateKopecks / 100);
-    hourlyRate.disabled = false;
-    saveHourlyRate.disabled = false;
+    const data = await requestJson(payrollUrl(start));
+    if (request !== payrollRequest) return;
+    loadedStart = start;
+    hourlyRate.value = data.rateKopecks === null ? "" : String(data.rateKopecks / 100);
+    payrollBonus.value = data.bonus ? String(data.bonus / 100) : "";
+    payrollExtra.value = data.extra ? String(data.extra / 100) : "";
+    showPayrollWeeks(data.trips);
     renderPayroll();
+    payrollInputs.disabled = false;
+    payrollStatus.textContent = "";
   } catch (error) {
-    payrollStatus.textContent = error.message;
+    if (request === payrollRequest) payrollStatus.textContent = error.message;
   }
 }
 
-document.querySelector("#hourlyRateForm")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const rate = hourlyRate.value.trim();
-  saveHourlyRate.disabled = true;
-  hourlyRate.disabled = true;
-  try {
-    ({ rateKopecks } = await requestJson(`${API_BASE}/payroll`, {
-      method: "POST", body: JSON.stringify({ rate }),
-    }));
-    hourlyRate.value = String(rateKopecks / 100);
-    payrollStatus.textContent = "Ставка сохранена.";
-    renderPayroll();
-  } catch (error) {
-    payrollStatus.textContent = error.message;
-  } finally {
-    hourlyRate.disabled = false;
-    saveHourlyRate.disabled = false;
+if (payrollStart) {
+  payrollStart.value = toDateKey(new Date());
+  payrollStart.addEventListener("change", loadPayPeriod);
+  for (const [id, offset] of [["previousPayPeriod", -14], ["nextPayPeriod", 14]]) {
+    document.querySelector("#" + id).addEventListener("click", () => {
+      if (!payrollStart.value) return;
+      payrollStart.value = toDateKey(shiftedDate(payrollStart.value, offset));
+      loadPayPeriod();
+    });
   }
-});
-
-if (payrollMonth) {
-  payrollMonth.value = toDateKey(new Date()).slice(0, 7);
-  payrollMonth.addEventListener("change", renderPayroll);
-  loadHourlyRate();
+  payrollForm.addEventListener("input", renderPayroll);
+  payrollForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!loadedStart) return;
+    const start = loadedStart;
+    const request = payrollRequest;
+    const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
+      .map(input => [input.dataset.tripDate, input.value.trim()]));
+    payrollInputs.disabled = true;
+    try {
+      await requestJson(payrollUrl(start), {
+        method: "POST",
+        body: JSON.stringify({ rate: hourlyRate.value.trim(), bonus: payrollBonus.value.trim(),
+          extra: payrollExtra.value.trim(), trips }),
+      });
+      if (request === payrollRequest) {
+        payrollStatus.textContent = "";
+        showToast("Расчёт сохранён");
+      }
+    } catch (error) {
+      if (request === payrollRequest) payrollStatus.textContent = error.message;
+    } finally {
+      if (request === payrollRequest) payrollInputs.disabled = false;
+    }
+  });
+  loadPayPeriod();
 }
 
 function isClosedRecord(record) {
@@ -496,7 +605,7 @@ dateFilter.addEventListener("change", render);
 render();
 if (arrivalBtn) setStatus("Готово к отметке. При первом нажатии разрешите доступ к геопозиции.");
 
-if (payrollMonth) {
+if (payrollStart) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) render();
   });
