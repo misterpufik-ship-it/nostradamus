@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ./', true, 303);
         exit;
     }
-    $role = [OWNER => 'owner', WORKER => 'worker'][trim((string) ($_POST['login'] ?? ''))] ?? null;
+    $role = [OWNER => 'owner', WORKER_LOGIN => 'worker'][trim((string) ($_POST['login'] ?? ''))] ?? null;
     $key = $role === 'owner' ? 'OWNER_PASSWORD' : 'WORKER_PASSWORD';
     if ($role && configured($values) && hash_equals($values[$key], (string) ($_POST['password'] ?? ''))) {
         session_regenerate_id(true);

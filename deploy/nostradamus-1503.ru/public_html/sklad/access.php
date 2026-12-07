@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 const PRIVATE_DIR = __DIR__ . '/../../sklad-data';
-const OWNER = 'мистер Пуфик';
+const OWNER = 'Misterpufik';
+const WORKER_LOGIN = 'Sklad';
 const WORKER = 'склад';
 
 function start_access(): void
@@ -35,7 +36,7 @@ function configured(array $values): bool
 {
     $owner = $values['OWNER_PASSWORD'] ?? '';
     $worker = $values['WORKER_PASSWORD'] ?? '';
-    return strlen($owner) >= 12 && strlen($worker) >= 12 && $owner !== $worker;
+    return strlen($owner) >= 8 && strlen($worker) >= 8 && $owner !== $worker;
 }
 
 function access_role(array $values): ?string
