@@ -39,9 +39,9 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261207-panel" />
+    <link rel="stylesheet" href="css/styles.css?v=20261207-dashboard" />
   </head>
-  <body>
+  <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
     <main class="sklad-login">
       <section class="sklad-login-card" aria-label="Вход">
@@ -62,21 +62,20 @@ $role = access_role($values);
     </main>
   <?php else: ?>
 
-    <main class="home">
-      <form method="post"><input type="hidden" name="csrf" value="<?= $_SESSION['csrf'] ?>"><button class="ghost-btn" name="logout">Выйти</button></form>
-      <a class="service-back" href="../">← Сервисы</a>
-
+    <main class="home sklad-dashboard">
       <header class="home-header">
         <img
           class="brand-logo"
           src="../assets/ai-nostradamus-logo.png"
           alt="AI Nostradamus"
-          width="320"
-          height="320"
+          width="56"
+          height="56"
         />
-        <h1 class="home-title">
-          Фиксация рабочего времени <span class="accent">для сотрудника склада</span>
-        </h1>
+        <h1 class="home-title"><?= $role === 'owner' ? 'Журнал склада' : 'Учёт времени' ?></h1>
+        <nav class="sklad-dashboard-nav" aria-label="Навигация">
+          <a class="service-back" href="../">← Сервисы</a>
+          <form method="post"><input type="hidden" name="csrf" value="<?= $_SESSION['csrf'] ?>"><button class="ghost-btn" name="logout">Выйти</button></form>
+        </nav>
       </header>
 
       <div class="service-content">
@@ -93,7 +92,7 @@ $role = access_role($values);
 
           <p class="status" id="statusText" role="status">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
         </section>
-        <?php else: ?><p class="status" id="statusText"></p><?php endif; ?>
+        <?php else: ?><p class="status" id="statusText" role="status"></p><?php endif; ?>
 
         <section class="stats-grid" aria-label="Итоги за выбранный день">
           <article class="stat-card">
@@ -113,12 +112,14 @@ $role = access_role($values);
         <?php if ($role === 'owner'): ?>
         <section class="records-section" id="payroll">
           <h2>Расчёт зарплаты</h2>
-          <form id="hourlyRateForm">
-            <label>Ставка, ₽/час <input id="hourlyRate" inputmode="decimal" maxlength="9" required disabled /></label>
-            <button class="ghost-btn" id="saveHourlyRate" disabled>Сохранить ставку</button>
-            <span id="payrollStatus" role="status"></span>
-          </form>
-          <p><label>Месяц <input id="payrollMonth" type="month" required /></label></p>
+          <div class="sklad-payroll-controls">
+            <form id="hourlyRateForm">
+              <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required disabled /></label>
+              <button class="ghost-btn" id="saveHourlyRate" disabled>Сохранить ставку</button>
+            </form>
+            <label>Месяц <input id="payrollMonth" type="month" required /></label>
+          </div>
+          <p id="payrollStatus" role="status"></p>
           <div class="table-wrap">
             <table aria-label="Зарплата по дням">
               <thead><tr><th>Дата</th><th>Отработано</th><th>Начислено</th></tr></thead>
