@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require __DIR__ . '/access.php';
+
 header('Content-Type: application/json; charset=utf-8');
 
 function send_json(int $statusCode, array $payload): void
@@ -13,6 +15,9 @@ function send_json(int $statusCode, array $payload): void
 
 function read_json(): array
 {
+    if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') {
+        send_json(415, ['error' => 'Требуется JSON.']);
+    }
     $raw = file_get_contents('php://input');
     $data = json_decode($raw ?: '{}', true);
 
@@ -28,7 +33,7 @@ function db(): PDO
     $configPath = __DIR__ . '/config/db.php';
 
     if (!file_exists($configPath)) {
-        send_json(500, ['error' => 'Не настроено подключение к базе данных. Создайте config/db.php.']);
+        return sqlite_database();
     }
 
     $config = require $configPath;
@@ -43,6 +48,35 @@ function db(): PDO
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
+}
+
+function sqlite_database(): PDO
+{
+    if (!is_dir(PRIVATE_DIR) && !mkdir(PRIVATE_DIR, 0700, true) && !is_dir(PRIVATE_DIR)) {
+        throw new RuntimeException('Cannot create the private data directory.');
+    }
+    umask(0077);
+    $pdo = new PDO('sqlite:' . PRIVATE_DIR . '/work-records.sqlite', null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS work_records (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_date TEXT NOT NULL,
+        employee TEXT NOT NULL,
+        arrival_time TEXT NOT NULL,
+        arrival_label TEXT NOT NULL,
+        arrival_latitude REAL,
+        arrival_longitude REAL,
+        leave_time TEXT,
+        leave_label TEXT,
+        leave_latitude REAL,
+        leave_longitude REAL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_records_date ON work_records (work_date, employee, leave_time)');
+    return $pdo;
 }
 
 function map_record(array $row): array
@@ -66,15 +100,21 @@ function map_record(array $row): array
     ];
 }
 
-function get_records(PDO $pdo, ?string $date): array
+function get_records(PDO $pdo, ?string $date, ?string $employee): array
 {
-    if ($date) {
-        $stmt = $pdo->prepare('SELECT * FROM work_records WHERE work_date = ? ORDER BY arrival_time');
-        $stmt->execute([$date]);
-    } else {
-        $stmt = $pdo->query('SELECT * FROM work_records ORDER BY arrival_time DESC');
+    $conditions = [];
+    $params = [];
+    if ($date !== null) {
+        $conditions[] = 'work_date = ?';
+        $params[] = $date;
     }
-
+    if ($employee !== null) {
+        $conditions[] = 'employee = ?';
+        $params[] = $employee;
+    }
+    $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+    $stmt = $pdo->prepare('SELECT * FROM work_records' . $where . ' ORDER BY arrival_time');
+    $stmt->execute($params);
     return array_map('map_record', $stmt->fetchAll());
 }
 
@@ -92,19 +132,36 @@ function find_open_record(PDO $pdo, string $employee, string $date): ?array
     return $record ?: null;
 }
 
+if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === '--init-db') {
+    db();
+    echo "Database ready.\n";
+    exit;
+}
+
+start_access();
+$role = access_role(passwords());
+session_write_close();
+if (!$role) {
+    send_json(401, ['error' => 'Войдите в систему.']);
+}
+
 try {
-    $pdo = db();
     $action = $_GET['action'] ?? '';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+    if (($method === 'POST' && $role !== 'worker') || ($method === 'DELETE' && $role !== 'owner')) {
+        send_json(403, ['error' => 'Недостаточно прав.']);
+    }
+    $pdo = db();
+
     if ($method === 'GET' && $action === 'records') {
-        send_json(200, ['records' => get_records($pdo, $_GET['date'] ?? null)]);
+        send_json(200, ['records' => get_records($pdo, $_GET['date'] ?? null, $role === 'worker' ? WORKER : null)]);
     }
 
     if ($method === 'POST' && $action === 'arrival') {
         $payload = read_json();
         $date = (string) ($payload['date'] ?? '');
-        $employee = trim((string) ($payload['employee'] ?? ''));
+        $employee = WORKER;
 
         if ($date === '' || $employee === '') {
             send_json(400, ['error' => 'Дата или сотрудник не указаны.']);
@@ -129,13 +186,13 @@ try {
             $payload['arrivalGeo']['longitude'],
         ]);
 
-        send_json(201, ['records' => get_records($pdo, $date)]);
+        send_json(201, ['records' => get_records($pdo, $date, WORKER)]);
     }
 
     if ($method === 'POST' && $action === 'leave') {
         $payload = read_json();
         $date = (string) ($payload['date'] ?? '');
-        $employee = trim((string) ($payload['employee'] ?? ''));
+        $employee = WORKER;
         $record = find_open_record($pdo, $employee, $date);
 
         if (!$record) {
@@ -155,7 +212,7 @@ try {
             $record['id'],
         ]);
 
-        send_json(200, ['records' => get_records($pdo, $date)]);
+        send_json(200, ['records' => get_records($pdo, $date, WORKER)]);
     }
 
     if ($method === 'DELETE' && $action === 'records') {
@@ -172,5 +229,6 @@ try {
 
     send_json(404, ['error' => 'Метод API не найден.']);
 } catch (Throwable $error) {
-    send_json(500, ['error' => 'Ошибка сервера или базы данных.', 'details' => $error->getMessage()]);
+    error_log('sklad API: ' . get_class($error));
+    send_json(500, ['error' => 'Ошибка сервера или базы данных.']);
 }

@@ -1,8 +1,9 @@
 Options -Indexes
-DirectoryIndex index.html
+DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  RewriteRule ^index\.html$ ./ [R=302,L]
   RewriteRule ^api/records$ api.php?action=records [QSA,L]
   RewriteRule ^api/arrival$ api.php?action=arrival [QSA,L]
   RewriteRule ^api/leave$ api.php?action=leave [QSA,L]

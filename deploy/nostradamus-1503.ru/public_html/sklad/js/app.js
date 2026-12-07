@@ -204,16 +204,22 @@ function calculateCumulativeBalance(records) {
   };
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]);
+}
+
 function renderGeo(geo) {
   if (!geo) {
     return "-";
   }
 
   if (geo.latitude === null || geo.longitude === null) {
-    return geo.label;
+    return escapeHtml(geo.label);
   }
 
-  return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${geo.label}</a>`;
+  return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${escapeHtml(geo.label)}</a>`;
 }
 
 async function render() {
@@ -247,7 +253,7 @@ async function render() {
       return `
         <tr>
           <td>${formatDateKey(record.date)}</td>
-          <td>${record.employee}</td>
+          <td>${escapeHtml(record.employee)}</td>
           <td>${formatTime(record.arrivalTime)}</td>
           <td>${renderGeo(record.arrivalGeo)}</td>
           <td>${formatTime(record.leaveTime)}</td>
@@ -270,7 +276,7 @@ async function render() {
   `;
 }
 
-arrivalBtn.addEventListener("click", async () => {
+arrivalBtn?.addEventListener("click", async () => {
   const now = new Date();
   const dateKey = toDateKey(now);
   const employee = getEmployee();
@@ -302,7 +308,7 @@ arrivalBtn.addEventListener("click", async () => {
   render();
 });
 
-leaveBtn.addEventListener("click", async () => {
+leaveBtn?.addEventListener("click", async () => {
   const now = new Date();
   const dateKey = toDateKey(now);
   const employee = getEmployee();
@@ -333,8 +339,9 @@ leaveBtn.addEventListener("click", async () => {
   render();
 });
 
-clearDayBtn.addEventListener("click", async () => {
+clearDayBtn?.addEventListener("click", async () => {
   const selectedDate = dateFilter.value;
+  if (!window.confirm("Удалить все отметки за выбранный день?")) return;
 
   try {
     await requestJson(`${API_BASE}/records?date=${encodeURIComponent(selectedDate)}`, { method: "DELETE" });

@@ -1,3 +1,32 @@
+<?php
+require __DIR__ . '/access.php';
+start_access();
+$values = passwords();
+$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? ''))) {
+        http_response_code(403);
+        exit;
+    }
+    if (isset($_POST['logout'])) {
+        $_SESSION = [];
+        session_destroy();
+        header('Location: ./', true, 303);
+        exit;
+    }
+    $role = [OWNER => 'owner', WORKER => 'worker'][trim((string) ($_POST['login'] ?? ''))] ?? null;
+    $key = $role === 'owner' ? 'OWNER_PASSWORD' : 'WORKER_PASSWORD';
+    if ($role && configured($values) && hash_equals($values[$key], (string) ($_POST['password'] ?? ''))) {
+        session_regenerate_id(true);
+        $_SESSION = ['role' => $role, 'credential' => hash('sha256', $values[$key])];
+        header('Location: ./', true, 303);
+        exit;
+    }
+    $error = 'Неверный логин или пароль.';
+}
+$role = access_role($values);
+?>
 <!doctype html>
 <html lang="ru">
   <head>
@@ -13,7 +42,27 @@
     <link rel="stylesheet" href="css/styles.css?v=2026071006" />
   </head>
   <body>
+  <?php if (!$role): ?>
     <main class="home">
+      <section class="service-section">
+        <h1>Вход в учёт времени</h1>
+        <?php if (configured($values)): ?>
+          <form method="post">
+            <input type="hidden" name="csrf" value="<?= $_SESSION['csrf'] ?>">
+            <p><label>Логин <input name="login" autocomplete="username" required></label></p>
+            <p><label>Пароль <input name="password" type="password" autocomplete="current-password" required></label></p>
+            <button class="btn btn-start">Войти</button>
+            <?php if ($error): ?><p role="alert"><?= $error ?></p><?php endif; ?>
+          </form>
+        <?php else: ?>
+          <p>Доступ ещё не настроен. Обратитесь к владельцу.</p>
+        <?php endif; ?>
+      </section>
+    </main>
+  <?php else: ?>
+
+    <main class="home">
+      <form method="post"><input type="hidden" name="csrf" value="<?= $_SESSION['csrf'] ?>"><button class="ghost-btn" name="logout">Выйти</button></form>
       <a class="service-back" href="../">← Сервисы</a>
 
       <header class="home-header">
@@ -32,6 +81,7 @@
       <p class="home-subtitle">Учёт прихода и ухода с фиксацией геолокации</p>
 
       <div class="service-content">
+        <?php if ($role === 'worker'): ?>
         <section class="service-section">
           <div class="section-head">
             <h2>Учет прихода и ухода</h2>
@@ -40,7 +90,7 @@
 
           <div class="employee-row">
             <label for="employeeName">Сотрудник</label>
-            <input id="employeeName" type="text" value="Анастасия" placeholder="Введите имя сотрудника" autocomplete="name" />
+            <input id="employeeName" type="text" value="<?= WORKER ?>" readonly placeholder="Введите имя сотрудника" autocomplete="name" />
           </div>
 
           <div class="actions">
@@ -50,6 +100,7 @@
 
           <p class="status" id="statusText">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
         </section>
+        <?php else: ?><p class="status" id="statusText"></p><?php endif; ?>
 
         <section class="stats-grid" aria-label="Итоги за выбранный день">
           <article class="stat-card">
@@ -71,7 +122,7 @@
             <h2>Отметки по дням</h2>
             <div class="toolbar-actions">
               <input id="dateFilter" type="date" aria-label="Выбрать дату" />
-              <button class="ghost-btn" id="clearDayBtn" type="button">Очистить день</button>
+              <?php if ($role === 'owner'): ?><button class="ghost-btn" id="clearDayBtn" type="button">Очистить день</button><?php endif; ?>
             </div>
           </div>
 
@@ -98,5 +149,6 @@
     </main>
 
     <script src="js/app.js"></script>
+  <?php endif; ?>
   </body>
 </html>

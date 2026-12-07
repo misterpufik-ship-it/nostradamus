@@ -28,6 +28,7 @@ deploy/nostradamus-1503.ru/public_html/admin/uploads/*
 !deploy/nostradamus-1503.ru/public_html/admin/uploads/.gitkeep
 !deploy/nostradamus-1503.ru/public_html/admin/uploads/.htaccess
 deploy/nostradamus-1503.ru/public_html/sklad/config/db.php
+/deploy/nostradamus-1503.ru/sklad-data/
 
 # Node / OS
 node_modules/
