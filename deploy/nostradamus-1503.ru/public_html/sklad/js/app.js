@@ -252,6 +252,7 @@ const payrollBonusAmount = document.querySelector("#payrollBonusAmount");
 const payrollBonusNote = document.querySelector("#payrollBonusNote");
 let autoBonus = 0;
 let legacyBonus = 0;
+const payrollTripRate = document.querySelector("#payrollTripRate");
 const payrollExtra = document.querySelector("#payrollExtra");
 const payrollDailySalary = document.querySelector("#payrollDailySalary");
 const rubles = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
@@ -324,19 +325,14 @@ function calculatePayrollDay(day, logged, rate, dailySalary) {
   return { worked: 0, pay: mode === "fixed" ? amount : Math.round(dailySalary * amount / 10000), absence: true };
 }
 
-function tripEditor(key, amount) {
-  return `<input class="payroll-trip" data-trip-date="${key}" type="text" inputmode="decimal" maxlength="9"
-            aria-label="Сумма ФБС за ${formatDateKey(key)}, рублей" placeholder="0" value="${amount / 100}">`;
+function tripEditor(key) {
+  return `<span data-trip-date="${key}">—</span>`;
 }
 
 function syncTripFields(trips) {
   for (const row of payrollWeeks.querySelectorAll("[data-pay-day]")) {
     const key = row.dataset.payDay;
-    const cell = row.querySelector("[data-fbs-cell]");
-    const hasTrip = Object.hasOwn(trips, key);
-    const input = cell.querySelector("input");
-    if (hasTrip && !input) cell.innerHTML = tripEditor(key, trips[key]);
-    if (!hasTrip && input) cell.textContent = "—";
+    row.querySelector("[data-fbs-cell]").innerHTML = Object.hasOwn(trips, key) ? tripEditor(key) : "—";
   }
 }
 
@@ -389,7 +385,8 @@ function renderPayroll() {
       if (absence) absencePay += pay ?? 0;
       else workPay += pay ?? 0;
       const trip = row.querySelector("[data-trip-date]");
-      const amount = trip ? moneyInput(trip, true) : 0;
+      const amount = trip ? moneyInput(payrollTripRate, true) : 0;
+      if (trip) trip.textContent = money(amount);
       if (amount === null) validWeeklyTrips = false;
       weeklyHours += worked;
       weeklyPay += pay ?? 0;
@@ -461,6 +458,7 @@ async function loadPayPeriod() {
     const data = await requestJson(payrollUrl(start));
     if (request !== payrollRequest) return;
     loadedStart = start;
+    payrollTripRate.value = data.tripRate ? String(data.tripRate / 100) : "";
     hourlyRate.value = data.rateKopecks === null ? "" : String(data.rateKopecks / 100);
     payrollBonus.checked = data.bonusEnabled;
     autoBonus = data.autoBonus;
@@ -507,20 +505,11 @@ if (payrollStart) {
     try {
       const [records, current] = await Promise.all([loadAllRecords(), requestJson(payrollUrl(start))]);
       if (request !== payrollRequest) return;
-      const currentTripInputs = [...payrollWeeks.querySelectorAll("[data-trip-date]")];
-      const hasNewTrips = Object.keys(current.trips).some(date => !currentTripInputs.some(input => input.dataset.tripDate === date));
       syncTripFields(current.trips);
-      if (hasNewTrips) {
-        renderPayroll();
-        payrollStatus.textContent = "Появились новые отметки ФБС. Укажите суммы и повторите расчёт.";
-        return;
-      }
-      const trips = Object.fromEntries([...payrollWeeks.querySelectorAll("[data-trip-date]")]
-        .map(input => [input.dataset.tripDate, input.value.trim()]));
       await requestJson(payrollUrl(start), {
         method: "POST",
         body: JSON.stringify({ rate: hourlyRate.value.trim(), bonusEnabled: payrollBonus.checked,
-          extra: payrollExtra.value.trim(), dailySalary: payrollDailySalary.value.trim(), trips, days }),
+          extra: payrollExtra.value.trim(), dailySalary: payrollDailySalary.value.trim(), tripRate: payrollTripRate.value.trim(), days }),
       });
       if (request === payrollRequest) {
         payrollRecords = records;

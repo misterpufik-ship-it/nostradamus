@@ -240,7 +240,7 @@ function handle_payroll(PDO $pdo): void
     $stmt->execute(['fbs:' . $start, 'fbs:' . $end]);
     $trips = [];
     foreach ($stmt->fetchAll() as $row) {
-        if ($row['setting_value'] === '1') {
+        if ($row['setting_value'] === '1' && (setting($pdo, 'closed:' . substr($row['setting_key'], 4), '') !== '' || substr($row['setting_key'], 4) < work_now()->format('Y-m-d'))) {
             $date = substr($row['setting_key'], 4);
             $trips[$date] = (int) setting($pdo, 'trip_pay:' . $date, '0');
         }
@@ -254,12 +254,9 @@ function handle_payroll(PDO $pdo): void
             send_json(400, ['error' => 'Обновите страницу и выберите, начислять ли премию.']);
         }
         $extra = payroll_money($payload['extra'] ?? '', true);
-        $amounts = $payload['trips'] ?? null;
-        if (!is_array($amounts) || array_diff_key($amounts, $trips) || array_diff_key($trips, $amounts)) {
-            send_json(409, ['error' => 'Отметки ФБС изменились. Откройте период заново и проверьте суммы.']);
-        }
-        foreach ($amounts as $date => $amount) {
-            $trips[$date] = payroll_money($amount, true);
+        $tripRate = payroll_money($payload['tripRate'] ?? '', true);
+        foreach ($trips as $date => $amount) {
+            $trips[$date] = $tripRate;
         }
         $submittedDays = $payload['days'] ?? null;
         if ($submittedDays !== null) {
@@ -291,6 +288,8 @@ function handle_payroll(PDO $pdo): void
         }
         $pdo->beginTransaction();
         save_setting($pdo, 'hourly_rate_kopecks', (string) $rate);
+        save_setting($pdo, $key . 'trip_rate', (string) $tripRate);
+        save_setting($pdo, 'fbs_trip_rate', (string) $tripRate);
         save_setting($pdo, $key . 'rate', (string) $rate);
         save_setting($pdo, $key . 'bonus_enabled', $bonusEnabled ? '1' : '0');
         save_setting($pdo, $key . 'bonus', '0');
@@ -320,6 +319,7 @@ function handle_payroll(PDO $pdo): void
         'legacyBonus' => $legacyBonus,
         'extra' => (int) setting($pdo, $key . 'extra', '0'),
         'trips' => (object) $trips,
+        'tripRate' => (int) setting($pdo, $key . 'trip_rate', setting($pdo, 'fbs_trip_rate', '0')),
         'dailySalary' => $dailySalary,
         'days' => (object) $overrides,
     ]);
