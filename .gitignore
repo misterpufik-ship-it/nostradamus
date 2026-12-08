@@ -37,3 +37,4 @@ Thumbs.db
 
 # Local server artifacts
 *.log
+/backups/

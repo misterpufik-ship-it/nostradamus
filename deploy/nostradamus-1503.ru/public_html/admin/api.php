@@ -295,7 +295,8 @@ if ($method === 'GET' && $action === 'session') {
 
 if ($method === 'GET' && $action === 'homepage') {
     require_auth();
-    send_json(200, ['homepage' => read_homepage()]);
+    require_once __DIR__ . '/backup-status.php';
+    send_json(200, ['homepage' => read_homepage(), 'backup_message' => laptop_backup_message()]);
 }
 
 if ($method === 'POST' && $action === 'login') {

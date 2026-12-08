@@ -215,6 +215,15 @@ async function loadSession() {
 async function loadHomepage() {
   const data = await api(`${API}?action=homepage`);
   homepage = data.homepage;
+  let backupStatus = document.getElementById('backup-status');
+  if (!backupStatus) {
+    backupStatus = document.createElement('p');
+    backupStatus.id = 'backup-status';
+    backupStatus.className = 'status';
+    backupStatus.setAttribute('role', 'status');
+    dashboardView.prepend(backupStatus);
+  }
+  backupStatus.textContent = data.backup_message || 'Не удалось получить дату копии базы на ноутбук.';
   fillForm();
 }
 

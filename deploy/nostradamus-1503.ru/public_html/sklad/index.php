@@ -79,6 +79,10 @@ $role = access_role($values);
       </header>
 
       <div class="service-content">
+        <?php if ($role === 'owner'): ?>
+          <?php require_once __DIR__ . '/../admin/backup-status.php'; ?>
+          <p class="status" role="status"><?= htmlspecialchars(laptop_backup_message(), ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif; ?>
         <?php if ($role === 'worker'): ?>
         <section class="service-section">
           <div class="section-head">
