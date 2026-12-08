@@ -530,3 +530,18 @@
   min-height: 36px;
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
+
+.payroll-settings {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.payroll-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+  width: fit-content;
+}
+.payroll-settings .sklad-payroll-controls {
+  margin-block: 10px;
+}

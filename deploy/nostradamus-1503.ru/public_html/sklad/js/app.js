@@ -492,8 +492,13 @@ if (payrollStart) {
     payrollResult.textContent = "";
     renderPayroll();
   });
+  payrollForm.addEventListener("invalid", () => {
+    const settings = payrollForm.querySelector(".payroll-settings");
+    settings.open = true;
+  }, true);
   payrollForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const settingsOnly = event.submitter?.name === "saveSettings";
     if (!loadedStart) return;
     const start = loadedStart;
     const request = payrollRequest;
@@ -501,7 +506,7 @@ if (payrollStart) {
       .map(row => [row.dataset.payDay, readPayrollDay(row)]).filter(([, day]) => day.kind !== "auto"));
     payrollInputs.disabled = true;
     payrollResult.textContent = "";
-    payrollStatus.textContent = "Рассчитываю зарплату…";
+    payrollStatus.textContent = settingsOnly ? "Сохраняю настройки…" : "Рассчитываю зарплату…";
     try {
       const [records, current] = await Promise.all([loadAllRecords(), requestJson(payrollUrl(start))]);
       if (request !== payrollRequest) return;
@@ -516,9 +521,9 @@ if (payrollStart) {
         legacyBonus = 0;
         payrollBonusNote.textContent = "Из 10 000 ₽ в месяц, пропорционально календарным дням периода.";
         const total = renderPayroll();
-        payrollResult.textContent = `К оплате: ${rubles.format(total / 100)}`;
+        payrollResult.textContent = settingsOnly ? "" : `К оплате: ${rubles.format(total / 100)}`;
         payrollStatus.textContent = "";
-        showToast("Расчёт сохранён");
+        showToast(settingsOnly ? "Настройки сохранены в базе" : "Расчёт сохранён");
       }
     } catch (error) {
       if (request === payrollRequest) payrollStatus.textContent = error.message;

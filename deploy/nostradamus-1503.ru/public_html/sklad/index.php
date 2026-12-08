@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261208-fbs-auto" />
+    <link rel="stylesheet" href="css/styles.css?v=20261208-settings" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -121,13 +121,17 @@ $role = access_role($values);
           </div>
           <form id="payrollForm">
             <fieldset id="payrollInputs" disabled>
-              <legend>Суммы за период</legend>
+              <legend>Расчёт за период</legend>
+              <details class="payroll-settings">
+                <summary>Ставки и доплаты</summary>
               <div class="sklad-payroll-controls">
                 <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required /></label>
                 <label>За поездку ФБС, ₽ <input id="payrollTripRate" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
                 <label>Дополнительно, ₽ <input id="payrollExtra" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
                 <label>Дневной оклад для больничных и отпусков, ₽ <input id="payrollDailySalary" type="text" inputmode="decimal" maxlength="9" placeholder="0" /></label>
               </div>
+                <button class="ghost-btn" type="submit" name="saveSettings">Сохранить настройки</button>
+              </details>
               <p class="status">Раскройте отметку нужного дня, чтобы указать часы, больничный или отпуск.</p>
               <div id="payrollWeeks"></div>
               <label class="payroll-bonus"><input id="payrollBonus" type="checkbox" /> Начислить премию <output id="payrollBonusAmount"></output></label>
@@ -191,7 +195,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261208-fbs-auto"></script>
+    <script src="js/app.js?v=20261208-settings"></script>
   <?php endif; ?>
   </body>
 </html>
