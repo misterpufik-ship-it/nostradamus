@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261208-bonus-fbs" />
+    <link rel="stylesheet" href="css/styles.css?v=20261208-finish" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -88,7 +88,9 @@ $role = access_role($values);
           <div class="actions">
             <button class="btn btn-start" id="arrivalBtn" type="button">Пришел на рабочее место</button>
             <button class="btn btn-end" id="leaveBtn" type="button">Ушел с рабочего места</button>
+            <button class="ghost-btn" id="finishDayBtn" type="button">Закончил рабочий день</button>
           </div>
+          <dialog id="finishDayDialog"><h2>Вы уверены?</h2><p>День будет завершён, а часы и доставка ФБС сохранены. Изменить данные после этого сможет администратор.</p><form method="dialog"><button class="ghost-btn" value="cancel">Нет</button><button class="btn btn-start" value="confirm">Да, завершить день</button></form></dialog>
 
           <p class="status" id="statusText" role="status">Готово к отметке. Браузер попросит доступ к геопозиции.</p>
         </section>
@@ -188,7 +190,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261208-bonus-fbs"></script>
+    <script src="js/app.js?v=20261208-finish"></script>
   <?php endif; ?>
   </body>
 </html>

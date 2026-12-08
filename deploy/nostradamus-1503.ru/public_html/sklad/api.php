@@ -206,6 +206,13 @@ function require_work_date(string $date, DateTimeImmutable $now): void
     }
 }
 
+function require_open_day(PDO $pdo, string $date): void
+{
+    if (setting($pdo, 'closed:' . $date, '') !== '') {
+        send_json(409, ['error' => 'Рабочий день завершён. Изменения доступны только администратору.']);
+    }
+}
+
 function handle_payroll(PDO $pdo): void
 {
     $start = $_GET['start'] ?? '';
@@ -360,7 +367,7 @@ if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === '--init-db') {
 
 start_access();
 $role = access_role(passwords());
-session_write_close();
+
 if (!$role) {
     send_json(401, ['error' => 'Войдите в систему.']);
 }
@@ -389,6 +396,34 @@ try {
         handle_payroll($pdo);
     }
 
+    if ($action === 'finish' && $method === 'POST') {
+        $payload = read_json();
+        $now = work_now();
+        $date = (string) ($payload['date'] ?? '');
+        require_work_date($date, $now);
+        if (($payload['confirmed'] ?? false) !== true || !is_bool($payload['fbs'] ?? null)) {
+            send_json(400, ['error' => 'Подтвердите завершение дня.']);
+        }
+        if (setting($pdo, 'closed:' . $date, '') !== '') {
+            send_json(200, ['closed' => true]);
+        }
+        $record = find_open_record($pdo, WORKER, $date);
+        $geo = null;
+        if ($record) {
+            require_direct_connection();
+            $geo = resolve_work_address($payload['geo'] ?? null);
+        }
+        $pdo->beginTransaction();
+        if ($record) {
+            $stmt = $pdo->prepare('UPDATE work_records SET leave_time = ?, leave_label = ?, leave_latitude = ?, leave_longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND leave_time IS NULL');
+            $stmt->execute([$now->format(DATE_ATOM), $geo['label'], $geo['latitude'], $geo['longitude'], $record['id']]);
+        }
+        save_setting($pdo, 'fbs:' . $date, $payload['fbs'] ? '1' : '0');
+        save_setting($pdo, 'closed:' . $date, $now->format(DATE_ATOM));
+        $pdo->commit();
+        send_json(200, ['closed' => true]);
+    }
+
     if ($action === 'settings' && in_array($method, ['GET', 'POST'], true)) {
         $date = $_GET['date'] ?? '';
         if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
@@ -397,6 +432,7 @@ try {
         }
         if ($method === 'POST') {
             $payload = read_json();
+            require_open_day($pdo, $date);
             if (array_key_exists('name', $payload)) {
                 $name = is_string($payload['name']) ? trim($payload['name']) : '';
                 if ($name === '' || !preg_match('/^.{1,80}$/uD', $name)) {
@@ -413,7 +449,9 @@ try {
         send_json(200, [
             'name' => setting($pdo, 'worker_name', 'Лера'),
             'fbs' => setting($pdo, 'fbs:' . $date, '0') === '1',
-            'fbsEditable' => $role === 'worker' && $date === work_now()->format('Y-m-d'),
+            'closed' => setting($pdo, 'closed:' . $date, '') !== '',
+            'todayClosed' => setting($pdo, 'closed:' . work_now()->format('Y-m-d'), '') !== '',
+            'fbsEditable' => $role === 'worker' && $date === work_now()->format('Y-m-d') && setting($pdo, 'closed:' . $date, '') === '',
         ]);
     }
 
@@ -426,6 +464,7 @@ try {
         $now = work_now();
         $date = (string) ($payload['date'] ?? '');
         require_work_date($date, $now);
+        require_open_day($pdo, $date);
         $employee = WORKER;
 
         if ($date === '' || $employee === '') {
@@ -464,6 +503,7 @@ try {
         $now = work_now();
         $date = (string) ($payload['date'] ?? '');
         require_work_date($date, $now);
+        require_open_day($pdo, $date);
         $employee = WORKER;
         $record = find_open_record($pdo, $employee, $date);
 
@@ -502,8 +542,8 @@ try {
         $names->execute([$date]);
         $stmt = $pdo->prepare('DELETE FROM work_records WHERE work_date = ?');
         $stmt->execute([$date]);
-        $daySettings = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key IN (?, ?, ?)');
-        $daySettings->execute(['fbs:' . $date, 'trip_pay:' . $date, 'payroll_day:' . $date]);
+        $daySettings = $pdo->prepare('DELETE FROM sklad_settings WHERE setting_key IN (?, ?, ?, ?)');
+        $daySettings->execute(['fbs:' . $date, 'trip_pay:' . $date, 'payroll_day:' . $date, 'closed:' . $date]);
         $pdo->commit();
         send_json(200, ['records' => []]);
     }

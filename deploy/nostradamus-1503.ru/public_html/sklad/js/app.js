@@ -2,6 +2,10 @@ const WORKDAY_MS = 9 * 60 * 60 * 1000;
 const BALANCE_RESET_AT = new Date("2026-06-01T00:00:00+03:00");
 const API_BASE = "api";
 
+const finishDayBtn = document.querySelector("#finishDayBtn");
+const finishDayDialog = document.querySelector("#finishDayDialog");
+let dayClosed = false;
+
 const arrivalBtn = document.querySelector("#arrivalBtn");
 const leaveBtn = document.querySelector("#leaveBtn");
 const employeeName = document.querySelector("#employeeName");
@@ -111,7 +115,7 @@ async function loadSettings(date) {
   if (saveFbsDelivery) saveFbsDelivery.disabled = true;
   fbsStatus.textContent = "";
   try {
-    const { name, fbs, fbsEditable } = await requestJson(settingsUrl(date));
+    const { name, fbs, fbsEditable, todayClosed } = await requestJson(settingsUrl(date));
     if (request !== settingsRequest) return;
     if (employeeName?.disabled && saveEmployeeName.disabled) {
       employeeName.value = name;
@@ -119,6 +123,13 @@ async function loadSettings(date) {
       saveEmployeeName.disabled = false;
     }
     fbsDelivery.checked = fbs;
+    dayClosed = todayClosed;
+    if (finishDayBtn) {
+      finishDayBtn.disabled = dayClosed;
+      arrivalBtn.disabled = dayClosed;
+      leaveBtn.disabled = dayClosed;
+      if (dayClosed) setStatus("Рабочий день завершён. Данные зафиксированы.");
+    }
     if (saveFbsDelivery && fbsEditable) {
       fbsDelivery.disabled = false;
       saveFbsDelivery.disabled = false;
@@ -151,13 +162,14 @@ saveEmployeeName?.addEventListener("click", async () => {
 
 saveFbsDelivery?.addEventListener("click", async () => {
   const date = dateFilter.value;
+  const checked = fbsDelivery.checked;
   const request = ++settingsRequest;
   saveFbsDelivery.disabled = true;
   fbsDelivery.disabled = true;
   try {
     const { fbs } = await requestJson(settingsUrl(date), {
       method: "POST",
-      body: JSON.stringify({ fbs: fbsDelivery.checked }),
+      body: JSON.stringify({ fbs: checked }),
     });
     if (request !== settingsRequest) return;
     fbsDelivery.checked = fbs;
@@ -741,3 +753,34 @@ if (payrollStart) {
     if (!document.hidden) render();
   }, 30000);
 }
+
+finishDayBtn?.addEventListener("click", () => {
+  finishDayDialog.returnValue = "";
+  finishDayDialog.showModal();
+});
+
+finishDayDialog?.addEventListener("close", async () => {
+  if (finishDayDialog.returnValue !== "confirm") return;
+  finishDayBtn.disabled = true;
+  const date = formatterWorkDate.format(new Date());
+  try {
+    const settings = await requestJson(settingsUrl(date));
+    const fbs = dateFilter.value === date ? fbsDelivery.checked : settings.fbs;
+    const records = await loadRecords(date);
+    let geo = null;
+    if (records.some(record => !record.leaveTime)) {
+      geo = await requireGeoPosition("завершения дня");
+      if (!geo) return;
+    }
+    await requestJson(`${API_BASE}/finish`, {
+      method: "POST", body: JSON.stringify({date, confirmed: true, fbs, geo}),
+    });
+    dateFilter.value = date;
+    await render();
+    showToast("Рабочий день завершён. Данные сохранены");
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    finishDayBtn.disabled = dayClosed;
+  }
+});
