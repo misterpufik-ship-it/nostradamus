@@ -192,10 +192,17 @@ $role = access_role($values);
         </details>
         <?php endif; ?>
       </div>
+      <?php if ($role === 'worker'): ?>
+      <dialog id="vpnBlockedDialog" class="sklad-vpn-dialog">
+        <h2>Выключите VPN</h2>
+        <p>Обнаружен VPN или приватный ретранслятор. Отключите его и повторите отметку. Рабочая смена не открыта.</p>
+        <form method="dialog"><button class="btn btn-start">Понятно</button></form>
+      </dialog>
+      <?php endif; ?>
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261208-settings"></script>
+    <script src="js/app.js?v=20261208-vpn-dialog"></script>
   <?php endif; ?>
   </body>
 </html>

@@ -57,7 +57,12 @@ async function requestJson(url, options = {}) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || "Ошибка сохранения данных.");
+    const error = new Error(data.error || "Ошибка сохранения данных.");
+    error.code = data.code;
+    if (data.code === "VPN_BLOCKED") {
+      document.querySelector("#vpnBlockedDialog").showModal();
+    }
+    throw error;
   }
 
   return data;

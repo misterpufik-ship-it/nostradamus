@@ -55,7 +55,7 @@ function require_direct_connection(): void
     $result = fetch_location_json('https://api.vpndetection.io/' . $ip);
     if (($result['is_vpn'] ?? null) === true || ($result['is_tor'] ?? null) === true
         || ($result['is_relay'] ?? null) === true) {
-        send_json(403, ['error' => 'Обнаружен VPN или приватный ретранслятор. Выключите его и повторите отметку.']);
+        send_json(403, ['code' => 'VPN_BLOCKED', 'error' => 'Выключите VPN или приватный ретранслятор и повторите отметку.']);
     }
     if (($result['is_vpn'] ?? null) !== false || ($result['is_bogon'] ?? false) === true) {
         send_json(503, ['error' => 'Проверка VPN сейчас недоступна. Попробуйте ещё раз.']);
