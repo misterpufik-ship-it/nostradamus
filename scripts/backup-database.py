@@ -23,7 +23,7 @@ def remote_php(code):
     result = subprocess.run([
         'ssh', '-i', str(Path.home() / '.ssh/codex_beget_vps_ed25519'),
         '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20',
-        'root@82.202.129.7', nested,
+        'beget-deploy-new', nested,
     ], capture_output=True, timeout=300)
     if result.returncode:
         raise RuntimeError('SSH/remote backup failed: ' + result.stderr.decode(errors='replace')[:1000])
