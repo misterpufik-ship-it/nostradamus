@@ -18,7 +18,7 @@ REMOTE = '/home/m/mrpuffch/nostradamus-1503.ru'
 
 def remote_php(code):
     encoded = base64.b64encode(code.encode()).decode()
-    command = 'php -r ' + shlex.quote("eval(base64_decode('" + encoded + "'));")
+    command = '/usr/local/bin/php8.3 -r ' + shlex.quote("eval(base64_decode('" + encoded + "'));")
     nested = 'sudo -u deploy ssh -o BatchMode=yes -o ConnectTimeout=20 mrpuffch@mrpuffch.beget.tech ' + shlex.quote(command)
     result = subprocess.run([
         'ssh', '-i', str(Path.home() / '.ssh/codex_beget_vps_ed25519'),
