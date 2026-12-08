@@ -46,7 +46,7 @@ function fetch_location_json(string $url): ?array
     return is_array($result) ? $result : null;
 }
 
-function require_direct_connection(): void
+function require_direct_connection(bool $allowUnavailable = false): void
 {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
     if (!filter_var($ip, FILTER_VALIDATE_IP)) {
@@ -56,6 +56,9 @@ function require_direct_connection(): void
     if (($result['is_vpn'] ?? null) === true || ($result['is_tor'] ?? null) === true
         || ($result['is_relay'] ?? null) === true) {
         send_json(403, ['code' => 'VPN_BLOCKED', 'error' => 'Выключите VPN или приватный ретранслятор и повторите отметку.']);
+    }
+    if ($allowUnavailable && !is_bool($result['is_vpn'] ?? null)) {
+        return;
     }
     if (($result['is_vpn'] ?? null) !== false || ($result['is_bogon'] ?? false) === true) {
         send_json(503, ['error' => 'Проверка VPN сейчас недоступна. Попробуйте ещё раз.']);
@@ -380,7 +383,7 @@ try {
         if ($role !== 'worker') {
             send_json(403, ['error' => 'Недостаточно прав.']);
         }
-        require_direct_connection();
+        require_direct_connection(($_GET['purpose'] ?? '') === 'leave');
         send_json(200, ['ok' => true]);
     }
 
@@ -410,7 +413,7 @@ try {
         $record = find_open_record($pdo, WORKER, $date);
         $geo = null;
         if ($record) {
-            require_direct_connection();
+            require_direct_connection(true);
             $geo = resolve_work_address($payload['geo'] ?? null);
         }
         $pdo->beginTransaction();
@@ -510,7 +513,7 @@ try {
         if (!$record) {
             send_json(404, ['error' => 'Нет открытого прихода за сегодня для этого сотрудника.']);
         }
-        require_direct_connection();
+        require_direct_connection(true);
         $geo = resolve_work_address($payload['leaveGeo'] ?? null);
 
         $stmt = $pdo->prepare(

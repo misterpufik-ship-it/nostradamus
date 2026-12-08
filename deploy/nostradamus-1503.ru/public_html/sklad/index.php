@@ -202,7 +202,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261208-vpn-dialog"></script>
+    <script src="js/app.js?v=20261208-checkout"></script>
   <?php endif; ?>
   </body>
 </html>

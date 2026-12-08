@@ -216,10 +216,10 @@ async function getGeoPosition() {
   return { latitude, longitude };
 }
 
-async function requireGeoPosition(actionName) {
+async function requireGeoPosition(actionName, purpose = "arrival") {
   setStatus("Проверяю подключение…");
   try {
-    await requestJson(`${API_BASE}/connection`);
+    await requestJson(`${API_BASE}/connection?purpose=${purpose}`);
     setStatus(`Получаю геопозицию ${actionName}…`);
     return await getGeoPosition();
   } catch (error) {
@@ -694,7 +694,7 @@ leaveBtn?.addEventListener("click", async () => {
   const now = new Date();
   const dateKey = formatterWorkDate.format(now);
 
-  const geo = await requireGeoPosition("ухода");
+  const geo = await requireGeoPosition("ухода", "leave");
 
   if (!geo) {
     return;
@@ -768,7 +768,7 @@ finishDayDialog?.addEventListener("close", async () => {
     const records = await loadRecords(date);
     let geo = null;
     if (records.some(record => !record.leaveTime)) {
-      geo = await requireGeoPosition("завершения дня");
+      geo = await requireGeoPosition("завершения дня", "leave");
       if (!geo) return;
     }
     await requestJson(`${API_BASE}/finish`, {
