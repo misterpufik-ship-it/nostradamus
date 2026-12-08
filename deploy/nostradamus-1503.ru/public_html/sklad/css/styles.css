@@ -547,14 +547,14 @@
 }
 
 .sklad-dashboard .actions #finishDayBtn {
-  border: 1px solid #8bdeb0;
-  background: linear-gradient(135deg, #327c54, #215c3d);
+  border: 1px solid #ef837b;
+  background: linear-gradient(135deg, #b33d37, #812b2b);
   color: #fff;
-  box-shadow: 0 4px 14px #0c291e80;
+  box-shadow: 0 4px 14px #3d101080;
 }
 .sklad-dashboard .actions #finishDayBtn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #409768, #2a734d);
-  border-color: #b4f5ce;
+  background: linear-gradient(135deg, #ce4c43, #9b3530);
+  border-color: #ffb0a7;
 }
 .sklad-dashboard .actions #finishDayBtn:disabled {
   opacity: .5;
