@@ -11,6 +11,7 @@ const leaveBtn = document.querySelector("#leaveBtn");
 const employeeName = document.querySelector("#employeeName");
 const saveEmployeeName = document.querySelector("#saveEmployeeName");
 const fbsDelivery = document.querySelector("#fbsDelivery");
+const fbsCount = document.querySelector("#fbsCount");
 const saveFbsDelivery = document.querySelector("#saveFbsDelivery");
 const fbsStatus = document.querySelector("#fbsStatus");
 const employeeNameStatus = document.querySelector("#employeeNameStatus");
@@ -117,10 +118,12 @@ async function loadSettings(date) {
   const request = ++settingsRequest;
   fbsDelivery.checked = false;
   fbsDelivery.disabled = true;
+  fbsCount.value = "1";
+  fbsCount.disabled = true;
   if (saveFbsDelivery) saveFbsDelivery.disabled = true;
   fbsStatus.textContent = "";
   try {
-    const { name, fbs, fbsEditable, todayClosed } = await requestJson(settingsUrl(date));
+    const { name, fbs, fbsCount: count = 1, fbsEditable, todayClosed } = await requestJson(settingsUrl(date));
     if (request !== settingsRequest) return;
     if (employeeName?.disabled && saveEmployeeName.disabled) {
       employeeName.value = name;
@@ -128,6 +131,7 @@ async function loadSettings(date) {
       saveEmployeeName.disabled = false;
     }
     fbsDelivery.checked = fbs;
+    fbsCount.value = String(count);
     dayClosed = todayClosed;
     if (finishDayBtn) {
       finishDayBtn.disabled = dayClosed;
@@ -137,6 +141,7 @@ async function loadSettings(date) {
     }
     if (saveFbsDelivery && fbsEditable) {
       fbsDelivery.disabled = false;
+      fbsCount.disabled = false;
       saveFbsDelivery.disabled = false;
     } else if (saveFbsDelivery) {
       fbsStatus.textContent = "Отметку ФБС можно менять только за сегодня (по Москве).";
@@ -168,24 +173,29 @@ saveEmployeeName?.addEventListener("click", async () => {
 saveFbsDelivery?.addEventListener("click", async () => {
   const date = dateFilter.value;
   const checked = fbsDelivery.checked;
+  const count = Number(fbsCount.value);
   const request = ++settingsRequest;
   saveFbsDelivery.disabled = true;
   fbsDelivery.disabled = true;
+  fbsCount.disabled = true;
   try {
-    const { fbs } = await requestJson(settingsUrl(date), {
+    const { fbs, fbsCount: savedCount } = await requestJson(settingsUrl(date), {
       method: "POST",
-      body: JSON.stringify({ fbs: checked }),
+      body: JSON.stringify({ fbs: checked, fbsCount: count }),
     });
     if (request !== settingsRequest) return;
     fbsDelivery.checked = fbs;
+    fbsCount.value = String(savedCount);
     fbsStatus.textContent = "";
     showToast("Доставка ФБС сохранена");
+    await refreshPayrollTrips();
   } catch (error) {
     if (request === settingsRequest) fbsStatus.textContent = error.message;
   } finally {
     if (request === settingsRequest) {
       saveFbsDelivery.disabled = false;
       fbsDelivery.disabled = false;
+      fbsCount.disabled = false;
     }
   }
 });
@@ -330,23 +340,23 @@ function calculatePayrollDay(day, logged, rate, dailySalary) {
   return { worked: 0, pay: mode === "fixed" ? amount : Math.round(dailySalary * amount / 10000), absence: true };
 }
 
-function tripEditor(key) {
-  return `<span data-trip-date="${key}">—</span>`;
+function tripEditor(key, count = 1) {
+  return `<span data-trip-date="${key}" data-trip-count="${count}">—</span>`;
 }
 
-function syncTripFields(trips) {
+function syncTripFields(trips, counts = {}) {
   for (const row of payrollWeeks.querySelectorAll("[data-pay-day]")) {
     const key = row.dataset.payDay;
-    row.querySelector("[data-fbs-cell]").innerHTML = Object.hasOwn(trips, key) ? tripEditor(key) : "—";
+    row.querySelector("[data-fbs-cell]").innerHTML = Object.hasOwn(trips, key) ? tripEditor(key, counts[key] ?? 1) : "—";
   }
 }
 
-function showPayrollWeeks(trips, overrides) {
+function showPayrollWeeks(trips, overrides, counts = {}) {
   payrollWeeks.innerHTML = [0, 7].map((offset, week) => {
     const dates = Array.from({ length: 7 }, (_, day) => shiftedDate(loadedStart, offset + day));
     const rows = dates.map((date) => {
       const key = toDateKey(date);
-      const trip = Object.hasOwn(trips, key) ? tripEditor(key, trips[key]) : "—";
+      const trip = Object.hasOwn(trips, key) ? tripEditor(key, counts[key] ?? 1) : "—";
       return `<tr data-pay-day="${key}"><th scope="row">${weekday.format(date)}<small>${formatDateKey(key)}</small></th>
         <td>${dayEditor(overrides[key])}</td><td data-hours>—</td><td data-pay>—</td><td data-fbs-cell>${trip}</td></tr>`;
     }).join("");
@@ -390,8 +400,10 @@ function renderPayroll() {
       if (absence) absencePay += pay ?? 0;
       else workPay += pay ?? 0;
       const trip = row.querySelector("[data-trip-date]");
-      const amount = trip ? moneyInput(payrollTripRate, true) : 0;
-      if (trip) trip.textContent = money(amount);
+      const tripRate = trip ? moneyInput(payrollTripRate, true) : 0;
+      const count = trip ? Number(trip.dataset.tripCount) : 0;
+      const amount = tripRate === null ? null : tripRate * count;
+      if (trip) trip.textContent = `${count} × ${money(tripRate)} = ${money(amount)}`;
       if (amount === null) validWeeklyTrips = false;
       weeklyHours += worked;
       weeklyPay += pay ?? 0;
@@ -437,9 +449,9 @@ async function refreshPayrollTrips() {
   const start = loadedStart;
   const request = payrollRequest;
   try {
-    const { trips } = await requestJson(payrollUrl(start));
+    const { trips, tripCounts } = await requestJson(payrollUrl(start));
     if (request !== payrollRequest || payrollInputs.disabled) return;
-    syncTripFields(trips);
+    syncTripFields(trips, tripCounts);
     renderPayroll();
   } catch {
     // The next refresh can retry without disturbing an in-progress calculation.
@@ -474,7 +486,7 @@ async function loadPayPeriod() {
       : "Из 10 000 ₽ в месяц, пропорционально календарным дням периода.";
     payrollExtra.value = data.extra ? String(data.extra / 100) : "";
     payrollDailySalary.value = data.dailySalary ? String(data.dailySalary / 100) : "";
-    showPayrollWeeks(data.trips, data.days ?? {});
+    showPayrollWeeks(data.trips, data.days ?? {}, data.tripCounts);
     renderPayroll();
     payrollInputs.disabled = false;
     payrollStatus.textContent = "";
@@ -515,7 +527,7 @@ if (payrollStart) {
     try {
       const [records, current] = await Promise.all([loadAllRecords(), requestJson(payrollUrl(start))]);
       if (request !== payrollRequest) return;
-      syncTripFields(current.trips);
+      syncTripFields(current.trips, current.tripCounts);
       await requestJson(payrollUrl(start), {
         method: "POST",
         body: JSON.stringify({ rate: hourlyRate.value.trim(), bonusEnabled: payrollBonus.checked,
@@ -765,6 +777,7 @@ finishDayDialog?.addEventListener("close", async () => {
   try {
     const settings = await requestJson(settingsUrl(date));
     const fbs = dateFilter.value === date ? fbsDelivery.checked : settings.fbs;
+    const count = dateFilter.value === date ? Number(fbsCount.value) : settings.fbsCount;
     const records = await loadRecords(date);
     let geo = null;
     if (records.some(record => !record.leaveTime)) {
@@ -772,7 +785,7 @@ finishDayDialog?.addEventListener("close", async () => {
       if (!geo) return;
     }
     await requestJson(`${API_BASE}/finish`, {
-      method: "POST", body: JSON.stringify({date, confirmed: true, fbs, geo}),
+      method: "POST", body: JSON.stringify({date, confirmed: true, fbs, fbsCount: count, geo}),
     });
     dateFilter.value = date;
     await render();

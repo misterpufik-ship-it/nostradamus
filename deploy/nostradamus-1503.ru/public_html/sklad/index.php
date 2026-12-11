@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261208-finish-red" />
+    <link rel="stylesheet" href="css/styles.css?v=20261211-fbs-count" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -161,7 +161,10 @@ $role = access_role($values);
 
           <div class="sklad-inline sklad-delivery">
             <label><input id="fbsDelivery" type="checkbox" disabled /> Доставка ФБС</label>
-            <?php if ($role === 'worker'): ?><button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить</button><?php endif; ?>
+            <label>Количество поездок <select id="fbsCount" disabled aria-label="Количество поездок ФБС">
+              <?php for ($count = 1; $count <= 5; $count++): ?><option value="<?= $count ?>"><?= $count ?></option><?php endfor; ?>
+            </select></label>
+            <button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить ФБС</button>
           </div>
           <p id="fbsStatus" role="status"></p>
           <div class="table-wrap">
@@ -206,7 +209,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261208-checkout"></script>
+    <script src="js/app.js?v=20261211-fbs-count"></script>
   <?php endif; ?>
   </body>
 </html>

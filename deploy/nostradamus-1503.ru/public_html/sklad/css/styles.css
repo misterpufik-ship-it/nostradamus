@@ -56,8 +56,19 @@
 
 .home .sklad-delivery {
   display: inline-flex;
+  flex-wrap: wrap;
   width: fit-content;
   max-width: 100%;
+}
+
+#fbsCount {
+  width: auto;
+  min-width: 56px;
+  padding: 6px;
+  color: inherit;
+  background: var(--card, #241b1e);
+  border: 1px solid var(--line, #594447);
+  border-radius: 8px;
 }
 
 .sklad-employee-settings {

@@ -216,6 +216,20 @@ function require_open_day(PDO $pdo, string $date): void
     }
 }
 
+function fbs_count(PDO $pdo, string $date): int
+{
+    return max(0, min(5, (int) setting($pdo, 'fbs:' . $date, '0')));
+}
+
+function submitted_fbs_count(array $payload, PDO $pdo, string $date): int
+{
+    $count = $payload['fbsCount'] ?? max(1, fbs_count($pdo, $date));
+    if (!is_int($count) || $count < 1 || $count > 5) {
+        send_json(400, ['error' => 'Выберите количество поездок ФБС от 1 до 5.']);
+    }
+    return $payload['fbs'] ? $count : 0;
+}
+
 function handle_payroll(PDO $pdo): void
 {
     $start = $_GET['start'] ?? '';
@@ -242,9 +256,11 @@ function handle_payroll(PDO $pdo): void
     $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM sklad_settings WHERE setting_key BETWEEN ? AND ?");
     $stmt->execute(['fbs:' . $start, 'fbs:' . $end]);
     $trips = [];
+    $tripCounts = [];
     foreach ($stmt->fetchAll() as $row) {
-        if ($row['setting_value'] === '1' && (setting($pdo, 'closed:' . substr($row['setting_key'], 4), '') !== '' || substr($row['setting_key'], 4) < work_now()->format('Y-m-d'))) {
+        if ((int) $row['setting_value'] > 0 && (setting($pdo, 'closed:' . substr($row['setting_key'], 4), '') !== '' || substr($row['setting_key'], 4) < work_now()->format('Y-m-d'))) {
             $date = substr($row['setting_key'], 4);
+            $tripCounts[$date] = fbs_count($pdo, $date);
             $trips[$date] = (int) setting($pdo, 'trip_pay:' . $date, '0');
         }
     }
@@ -259,7 +275,7 @@ function handle_payroll(PDO $pdo): void
         $extra = payroll_money($payload['extra'] ?? '', true);
         $tripRate = payroll_money($payload['tripRate'] ?? '', true);
         foreach ($trips as $date => $amount) {
-            $trips[$date] = $tripRate;
+            $trips[$date] = $tripRate * $tripCounts[$date];
         }
         $submittedDays = $payload['days'] ?? null;
         if ($submittedDays !== null) {
@@ -322,6 +338,7 @@ function handle_payroll(PDO $pdo): void
         'legacyBonus' => $legacyBonus,
         'extra' => (int) setting($pdo, $key . 'extra', '0'),
         'trips' => (object) $trips,
+        'tripCounts' => (object) $tripCounts,
         'tripRate' => (int) setting($pdo, $key . 'trip_rate', setting($pdo, 'fbs_trip_rate', '0')),
         'dailySalary' => $dailySalary,
         'days' => (object) $overrides,
@@ -388,7 +405,7 @@ try {
     }
 
     if (($action === 'payroll' && $role !== 'owner')
-        || ($action !== 'payroll' && $method === 'POST' && $role !== 'worker')
+        || (!in_array($action, ['payroll', 'settings'], true) && $method === 'POST' && $role !== 'worker')
         || ($method === 'DELETE' && $role !== 'owner')) {
         send_json(403, ['error' => 'Недостаточно прав.']);
     }
@@ -410,6 +427,7 @@ try {
         if (setting($pdo, 'closed:' . $date, '') !== '') {
             send_json(200, ['closed' => true]);
         }
+        $fbsCount = submitted_fbs_count($payload, $pdo, $date);
         $record = find_open_record($pdo, WORKER, $date);
         $geo = null;
         if ($record) {
@@ -421,7 +439,7 @@ try {
             $stmt = $pdo->prepare('UPDATE work_records SET leave_time = ?, leave_label = ?, leave_latitude = ?, leave_longitude = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND leave_time IS NULL');
             $stmt->execute([$now->format(DATE_ATOM), $geo['label'], $geo['latitude'], $geo['longitude'], $record['id']]);
         }
-        save_setting($pdo, 'fbs:' . $date, $payload['fbs'] ? '1' : '0');
+        save_setting($pdo, 'fbs:' . $date, (string) $fbsCount);
         save_setting($pdo, 'closed:' . $date, $now->format(DATE_ATOM));
         $pdo->commit();
         send_json(200, ['closed' => true]);
@@ -435,26 +453,35 @@ try {
         }
         if ($method === 'POST') {
             $payload = read_json();
-            require_open_day($pdo, $date);
+            if ($role !== 'owner') {
+                require_open_day($pdo, $date);
+            }
             if (array_key_exists('name', $payload)) {
+                if ($role !== 'worker') {
+                    send_json(403, ['error' => 'Недостаточно прав.']);
+                }
                 $name = is_string($payload['name']) ? trim($payload['name']) : '';
                 if ($name === '' || !preg_match('/^.{1,80}$/uD', $name)) {
                     send_json(400, ['error' => 'Введите имя длиной до 80 символов.']);
                 }
                 save_setting($pdo, 'worker_name', $name);
             } elseif (is_bool($payload['fbs'] ?? null)) {
-                require_work_date($date, work_now());
-                save_setting($pdo, 'fbs:' . $date, $payload['fbs'] ? '1' : '0');
+                if ($role !== 'owner') {
+                    require_work_date($date, work_now());
+                }
+                $count = submitted_fbs_count($payload, $pdo, $date);
+                save_setting($pdo, 'fbs:' . $date, (string) $count);
             } else {
                 send_json(400, ['error' => 'Укажите имя или отметку доставки.']);
             }
         }
         send_json(200, [
             'name' => setting($pdo, 'worker_name', 'Лера'),
-            'fbs' => setting($pdo, 'fbs:' . $date, '0') === '1',
+            'fbs' => fbs_count($pdo, $date) > 0,
+            'fbsCount' => max(1, fbs_count($pdo, $date)),
             'closed' => setting($pdo, 'closed:' . $date, '') !== '',
             'todayClosed' => setting($pdo, 'closed:' . work_now()->format('Y-m-d'), '') !== '',
-            'fbsEditable' => $role === 'worker' && $date === work_now()->format('Y-m-d') && setting($pdo, 'closed:' . $date, '') === '',
+            'fbsEditable' => $role === 'owner' || ($date === work_now()->format('Y-m-d') && setting($pdo, 'closed:' . $date, '') === ''),
         ]);
     }
 
