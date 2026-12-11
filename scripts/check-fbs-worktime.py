@@ -1,9 +1,10 @@
 """Read Ozon acceptance times, publish private evidence, report changed worktime findings."""
 import argparse
 import base64
-import importlib.util
 import json
 import os
+import shlex
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -13,6 +14,19 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 WAREHOUSE = 22705484308000
 MSK = timezone(timedelta(hours=3))
+REMOTE = '/home/m/mrpuffch/nostradamus-1503.ru'
+
+
+def remote_php(code):
+    command = 'sudo -u deploy ssh -o BatchMode=yes -o ConnectTimeout=20 mrpuffch@mrpuffch.beget.tech ' + shlex.quote('/usr/local/bin/php8.3')
+    result = subprocess.run(['ssh', '-i', str(Path.home() / '.ssh/codex_beget_vps_ed25519'),
+                             '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', 'beget-deploy-new', command],
+                            input=('<?php\n' + code).encode(), capture_output=True, timeout=180,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if result.returncode:
+        raise RuntimeError('Remote FBS publication failed: ' + result.stderr.decode(errors='replace')[:500])
+    return result.stdout
+
 
 
 def collect(client, headers, now):
@@ -69,9 +83,6 @@ def main():
     if not args.publish:
         print(json.dumps({'acceptances': acceptances, 'checkedAt': now.isoformat()}, ensure_ascii=True))
         return
-    spec = importlib.util.spec_from_file_location('backup', ROOT / 'scripts' / 'backup-database.py')
-    backup = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(backup)
     payload = base64.b64encode(json.dumps({'checkedAt': now.isoformat(), 'acceptances': acceptances}).encode()).decode()
     code = """
 umask(0077);
@@ -88,8 +99,8 @@ if(file_put_contents($tmp,json_encode($new,JSON_THROW_ON_ERROR))===false || !ren
 flock($lock,LOCK_UN);fclose($lock);
 $argv=['api.php','--fbs-audit'];
 require 'REMOTE/public_html/sklad/api.php';
-""".replace('REMOTE', backup.REMOTE).replace('PAYLOAD', payload)
-    report = json.loads(backup.remote_php(code))
+""".replace('REMOTE', REMOTE).replace('PAYLOAD', payload)
+    report = json.loads(remote_php(code))
     state_dir.mkdir(parents=True, exist_ok=True)
     previous = json.loads(acknowledged.read_text(encoding='utf-8')) if acknowledged.exists() else {}
     current = report['days']
