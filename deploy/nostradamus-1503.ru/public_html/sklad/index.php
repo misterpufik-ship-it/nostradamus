@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261211-fbs-count" />
+    <link rel="stylesheet" href="css/styles.css?v=20261211-geo-history" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -167,6 +167,13 @@ $role = access_role($values);
             <button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить ФБС</button>
           </div>
           <p id="fbsStatus" role="status"></p>
+          <?php if ($role === 'owner'): ?>
+          <section class="sklad-geo-history" aria-labelledby="geoHistoryTitle">
+            <h3 id="geoHistoryTitle">Геопозиции по дням</h3>
+            <p>Сохранённые адреса и координаты телефона при приходе и уходе. Нажмите на дату, чтобы раскрыть. Время — московское.</p>
+            <div id="geoDays" aria-live="polite"><p>Загрузка геопозиций…</p></div>
+          </section>
+          <?php endif; ?>
           <div class="table-wrap">
             <table>
               <thead>
@@ -174,9 +181,9 @@ $role = access_role($values);
                   <th>Дата</th>
                   <th>Сотрудник</th>
                   <th>Пришел</th>
-                  <th>Гео прихода</th>
+                  <?php if ($role !== 'owner'): ?><th>Гео прихода</th><?php endif; ?>
                   <th>Ушел</th>
-                  <th>Гео ухода</th>
+                  <?php if ($role !== 'owner'): ?><th>Гео ухода</th><?php endif; ?>
                   <th>Итого</th>
                   <th>Недоработка</th>
                   <th>Переработка</th>
@@ -209,7 +216,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261211-fbs-count"></script>
+    <script src="js/app.js?v=20261211-geo-history"></script>
   <?php endif; ?>
   </body>
 </html>

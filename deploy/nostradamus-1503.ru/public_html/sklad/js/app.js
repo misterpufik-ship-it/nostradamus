@@ -25,6 +25,7 @@ function showToast(message) {
 }
 const statusText = document.querySelector("#statusText");
 const recordsBody = document.querySelector("#recordsBody");
+const geoDays = document.querySelector("#geoDays");
 const dateFilter = document.querySelector("#dateFilter");
 const clearDayBtn = document.querySelector("#clearDayBtn");
 const todayLabel = document.querySelector("#todayLabel");
@@ -593,18 +594,59 @@ function escapeHtml(value) {
   })[char]);
 }
 
+function hasGeoCoordinates(geo) {
+  return geo && Number.isFinite(geo.latitude) && Math.abs(geo.latitude) <= 90
+    && Number.isFinite(geo.longitude) && Math.abs(geo.longitude) <= 180;
+}
+
 function renderGeo(geo) {
   if (!geo) {
     return "-";
   }
 
-  if (geo.latitude === null || geo.longitude === null) {
-    return escapeHtml(geo.label);
+  if (!hasGeoCoordinates(geo)) {
+    return escapeHtml(geo.label || "Геопозиция не сохранена");
   }
 
-  const label = /^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(geo.label)
+  const label = !geo.label || /^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(geo.label)
     || geo.label === "Улица и дом не найдены" ? "Открыть на карте" : geo.label;
   return `<a class="geo-link" href="https://maps.google.com/?q=${geo.latitude},${geo.longitude}" target="_blank" rel="noreferrer">${escapeHtml(label)}</a>`;
+}
+
+function geoHistoryPoint(title, time, geo) {
+  const coordinates = hasGeoCoordinates(geo)
+    ? `<small>Координаты: ${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}</small>` : "";
+  return `<div class="sklad-geo-point"><h4>${title} · ${escapeHtml(formatTime(time))}</h4>
+    ${time ? `<p>${geo ? renderGeo(geo) : "Геопозиция не сохранена"}</p>${coordinates}`
+      : "<p>Уход ещё не отмечен.</p>"}</div>`;
+}
+
+function geoHistoryMarkup(records) {
+  if (!records.length) return "<p>Сохранённых отметок пока нет.</p>";
+  const days = new Map();
+  for (const record of records) {
+    if (!days.has(record.date)) days.set(record.date, []);
+    days.get(record.date).push(record);
+  }
+  return [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) =>
+    `<details class="sklad-geo-day" data-geo-day="${escapeHtml(date)}">
+      <summary>${escapeHtml(formatDateKey(date))} · записей: ${entries.length}</summary>
+      ${[...entries].sort((a, b) => String(a.arrivalTime).localeCompare(String(b.arrivalTime))).map(record =>
+        `<article class="sklad-geo-record"><p class="sklad-geo-employee">${escapeHtml(record.employee)}</p>
+          <div class="sklad-geo-points">${geoHistoryPoint("Приход", record.arrivalTime, record.arrivalGeo)}
+          ${geoHistoryPoint("Уход", record.leaveTime, record.leaveGeo)}</div></article>`).join("")}
+    </details>`).join("");
+}
+
+let lastGeoMarkup = "";
+function renderGeoHistory(records) {
+  if (!geoDays) return;
+  const markup = geoHistoryMarkup(records);
+  if (markup === lastGeoMarkup) return;
+  const openDates = new Set([...geoDays.querySelectorAll("details[open]")].map(day => day.dataset.geoDay));
+  geoDays.innerHTML = markup;
+  for (const day of geoDays.querySelectorAll("details")) day.open = openDates.has(day.dataset.geoDay);
+  lastGeoMarkup = markup;
 }
 
 let renderRequest = 0;
@@ -623,8 +665,15 @@ async function render() {
     if (request !== renderRequest) return;
     payrollRecords = allRecords;
     renderPayroll();
+    renderGeoHistory(allRecords);
   } catch (error) {
-    if (request === renderRequest) setStatus(error.message, "error");
+    if (request === renderRequest) {
+      setStatus(error.message, "error");
+      if (geoDays) {
+        geoDays.textContent = "Не удалось загрузить геопозиции. Повторите загрузку страницы.";
+        lastGeoMarkup = "";
+      }
+    }
     return;
   }
 
@@ -637,7 +686,7 @@ async function render() {
   overTime.textContent = formatDuration(cumulativeBalance.over);
 
   if (!visibleRecords.length) {
-    recordsBody.innerHTML = `<tr><td class="empty" colspan="9">За этот день отметок пока нет.</td></tr>`;
+    recordsBody.innerHTML = `<tr><td class="empty" colspan="${geoDays ? 7 : 9}">За этот день отметок пока нет.</td></tr>`;
     return;
   }
 
@@ -650,9 +699,9 @@ async function render() {
           <td>${formatDateKey(record.date)}</td>
           <td>${escapeHtml(record.employee)}</td>
           <td>${formatTime(record.arrivalTime)}</td>
-          <td>${renderGeo(record.arrivalGeo)}</td>
+          ${geoDays ? "" : `<td>${renderGeo(record.arrivalGeo)}</td>`}
           <td>${formatTime(record.leaveTime)}</td>
-          <td>${renderGeo(record.leaveGeo)}</td>
+          ${geoDays ? "" : `<td>${renderGeo(record.leaveGeo)}</td>`}
           <td>${formatDuration(worked)}</td>
           <td>-</td>
           <td>-</td>
@@ -663,7 +712,7 @@ async function render() {
 
   recordsBody.innerHTML = `${rows}
     <tr class="day-total-row">
-      <td colspan="6">Итого за день</td>
+      <td colspan="${geoDays ? 4 : 6}">Итого за день</td>
       <td>${formatDuration(totals.worked)}</td>
       <td>${formatDuration(totals.under)}</td>
       <td>${formatDuration(totals.over)}</td>
