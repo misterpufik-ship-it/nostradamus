@@ -34,3 +34,54 @@ assert(!context.renderGeo({ label: 'x', latitude: '" onmouseover="alert(1)', lon
 assert(context.renderGeo({ label: '', latitude: 0, longitude: 0 }).includes('?q=0,0'));
 assert(context.geoHistoryMarkup([]).includes('отметок пока нет'));
 console.log('PASS: day grouping/order; collapsed details; saved addresses/coordinates/maps; missing geo; escaping; no record mutations');
+
+const approved = '14 литР, Репищева улица, округ Юнтолово, Санкт-Петербург, Северо-Западный федеральный округ, 197349, Россия';
+assert(context.isWarehouseAddress(approved));
+assert(context.isWarehouseAddress('г. Санкт-Петербург, ул. Репищева, д. 14 лит. Р'));
+assert(context.isWarehouseAddress('САНКТ-ПЕТЕРБУРГ, РЕПИЩЕВА УЛИЦА, 14 ЛИТЕРА Р'));
+for (const label of ['14 литР, Вербная улица, Санкт-Петербург', '15 литР, Репищева улица, Санкт-Петербург',
+  '114 литР, Репищева улица, Санкт-Петербург', '14 литА, Репищева улица, Санкт-Петербург',
+  '14, Репищева улица, Санкт-Петербург', '14 литР, Репищева улица, Москва', '60.0248, 30.27622']) {
+  assert(!context.isWarehouseAddress(label), label);
+}
+const normal = { ...record, arrivalGeo: { ...geo, label: approved }, leaveGeo: { ...geo, label: approved } };
+assert.equal(context.geoAddressFindings([normal]).length, 0);
+const ignored = { ...record, date: '2026-12-08' };
+assert.equal(context.geoAddressFindings([ignored]).length, 0);
+assert.equal(context.geoAddressFindings([{ ...record, date: '2027-12-08' }]).length, 2);
+assert.equal(context.geoAddressFindings([{ ...normal, leaveTime: null, leaveGeo: null }]).length, 0);
+const absent = context.geoAddressFindings([{ ...normal, leaveGeo: null }]);
+assert.equal(absent.length, 1);
+assert.match(absent[0].reason, /проверить нельзя/);
+assert(context.geoHistoryMarkup([ignored]).includes('не проверяется'));
+assert(context.geoHistoryMarkup([record]).includes('проверьте адрес'));
+assert(!context.geoFindingsMarkup(context.geoAddressFindings([record])).includes('<script>'));
+
+let opens = 0;
+context.geoNotice = { hidden: true };
+context.geoNoticeDialog = {
+  open: false,
+  showModal() { this.open = true; opens++; },
+  close() { this.open = false; },
+};
+const noticeText = { textContent: '' }, noticeList = { innerHTML: '' };
+context.document = { querySelector: selector => selector === '#geoNoticeText' ? noticeText : noticeList };
+vm.runInContext(source.slice(source.indexOf('let lastGeoMarkup'), source.indexOf('function renderGeoHistory(')), context);
+context.renderGeoNotice([normal, ignored]);
+assert.equal(opens, 0);
+context.renderGeoNotice([record, ignored]);
+assert.equal(opens, 1);
+assert(!context.geoNotice.hidden);
+assert(noticeText.textContent.includes('2026-12-10'));
+assert(!noticeText.textContent.includes('2026-12-08'));
+context.geoNoticeDialog.close();
+context.renderGeoNotice([record, ignored]);
+assert.equal(opens, 1); // no repeated modal on the 30-second refresh
+context.renderGeoNotice([{ ...record, date: '2026-12-11' }, ignored]);
+assert.equal(opens, 2);
+context.renderGeoNotice([normal, ignored]);
+assert(context.geoNotice.hidden && !context.geoNoticeDialog.open);
+context.geoNotice = null;
+context.renderGeoNotice([record]); // worker page never opens the admin dialog
+assert.equal(opens, 2);
+console.log('PASS: accepted warehouse; formatting variants; street/house/city mismatch; exact date exclusion; missing address; dialog lifecycle and role guard');

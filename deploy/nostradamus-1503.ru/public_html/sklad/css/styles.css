@@ -624,3 +624,13 @@
 .sklad-geo-point h4 { margin: 0 0 6px; }
 .sklad-geo-point p { margin: 0 0 6px; }
 .sklad-geo-point small { opacity: .8; }
+.sklad-geo-notice { margin: 12px 0; padding: 12px; border: 1px solid #b78b45; border-radius: 10px; background: #382b1e; }
+.sklad-geo-notice[hidden] { display: none; }
+.sklad-geo-notice p { margin: 0 0 8px; }
+.sklad-geo-dialog { width: min(620px, calc(100% - 32px)); max-height: 85vh; box-sizing: border-box; padding: 22px; border: 1px solid #b78b45; border-radius: 14px; background: #201c1e; color: #faf8f8; overflow-y: auto; }
+.sklad-geo-dialog::backdrop { background: #080608bb; }
+.sklad-geo-dialog h2 { margin-top: 0; }
+.sklad-geo-dialog > p { font-size: 14px; }
+.sklad-geo-dialog ul { padding-left: 22px; }
+.sklad-geo-dialog li { padding: 12px 0; border-bottom: 1px solid #594447; overflow-wrap: anywhere; }
+.sklad-geo-dialog form { margin-top: 18px; text-align: right; }

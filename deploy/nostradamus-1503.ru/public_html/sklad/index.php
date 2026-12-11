@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261211-geo-history" />
+    <link rel="stylesheet" href="css/styles.css?v=20261211-geo-notice" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -171,6 +171,10 @@ $role = access_role($values);
           <section class="sklad-geo-history" aria-labelledby="geoHistoryTitle">
             <h3 id="geoHistoryTitle">Геопозиции по дням</h3>
             <p>Сохранённые адреса и координаты телефона при приходе и уходе. Нажмите на дату, чтобы раскрыть. Время — московское.</p>
+            <div id="geoNotice" class="sklad-geo-notice" hidden>
+              <p id="geoNoticeText" role="status"></p>
+              <button id="showGeoNotice" class="ghost-btn" type="button">Посмотреть адреса</button>
+            </div>
             <div id="geoDays" aria-live="polite"><p>Загрузка геопозиций…</p></div>
           </section>
           <?php endif; ?>
@@ -206,6 +210,15 @@ $role = access_role($values);
         </details>
         <?php endif; ?>
       </div>
+      <?php if ($role === 'owner'): ?>
+      <dialog id="geoNoticeDialog" class="sklad-geo-dialog" aria-labelledby="geoNoticeTitle">
+        <h2 id="geoNoticeTitle">Проверка адресов отметок</h2>
+        <p>Адрес склада: Санкт-Петербург, Репищева улица, 14 литР.</p>
+        <p>8 декабря 2026 года исключено из проверки. Адрес определяется геолокацией телефона; при отличиях проверьте отметку.</p>
+        <ul id="geoNoticeList"></ul>
+        <form method="dialog"><button class="ghost-btn">Понятно</button></form>
+      </dialog>
+      <?php endif; ?>
       <?php if ($role === 'worker'): ?>
       <dialog id="vpnBlockedDialog" class="sklad-vpn-dialog">
         <h2>Выключите VPN</h2>
@@ -216,7 +229,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261211-geo-history"></script>
+    <script src="js/app.js?v=20261211-geo-notice"></script>
   <?php endif; ?>
   </body>
 </html>

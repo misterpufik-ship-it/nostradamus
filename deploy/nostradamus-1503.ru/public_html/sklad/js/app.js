@@ -26,6 +26,11 @@ function showToast(message) {
 const statusText = document.querySelector("#statusText");
 const recordsBody = document.querySelector("#recordsBody");
 const geoDays = document.querySelector("#geoDays");
+const geoNotice = document.querySelector("#geoNotice");
+const geoNoticeDialog = document.querySelector("#geoNoticeDialog");
+document.querySelector("#showGeoNotice")?.addEventListener("click", () => {
+  if (geoNoticeDialog && !geoNoticeDialog.open) geoNoticeDialog.showModal();
+});
 const dateFilter = document.querySelector("#dateFilter");
 const clearDayBtn = document.querySelector("#clearDayBtn");
 const todayLabel = document.querySelector("#todayLabel");
@@ -621,6 +626,44 @@ function geoHistoryPoint(title, time, geo) {
       : "<p>Уход ещё не отмечен.</p>"}</div>`;
 }
 
+const GEO_EXCLUDED_DATES = new Set(["2026-12-08"]);
+
+function normalizeGeoAddress(value) {
+  return String(value || "").toLocaleLowerCase("ru-RU").replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function isWarehouseAddress(label) {
+  const parts = String(label || "").split(",").map(normalizeGeoAddress);
+  const street = parts.some(part => /^(?:(?:улица|ул) репищева|репищева (?:улица|ул))$/.test(part));
+  const city = parts.some(part => /^(?:(?:г|город) )?санкт петербург$/.test(part));
+  const building = parts.some(part => /^(?:(?:д|дом)\s*)?14\s*(?:(?:литера|литер|лит)\s*)?р$/.test(part));
+  return street && city && building;
+}
+
+function geoAddressFindings(records) {
+  const findings = [];
+  for (const record of records) {
+    if (GEO_EXCLUDED_DATES.has(record.date)) continue;
+    for (const [type, time, geo] of [
+      ["Приход", record.arrivalTime, record.arrivalGeo], ["Уход", record.leaveTime, record.leaveGeo],
+    ]) {
+      if (!time || isWarehouseAddress(geo?.label)) continue;
+      const label = String(geo?.label || "").trim();
+      const unknown = !label || label === "Улица и дом не найдены"
+        || /^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(label);
+      findings.push({ date: record.date, employee: record.employee, type, time, geo,
+        reason: unknown ? "Адрес не сохранён — проверить нельзя" : "Адрес отличается от адреса склада" });
+    }
+  }
+  return findings.sort((a, b) => b.date.localeCompare(a.date) || a.time.localeCompare(b.time));
+}
+
+function geoFindingsMarkup(findings) {
+  return findings.map(item => `<li><strong>${escapeHtml(formatDateKey(item.date))} · ${escapeHtml(item.employee)}</strong>
+    <p>${escapeHtml(item.reason)}</p>${geoHistoryPoint(item.type, item.time, item.geo)}</li>`).join("");
+}
+
 function geoHistoryMarkup(records) {
   if (!records.length) return "<p>Сохранённых отметок пока нет.</p>";
   const days = new Map();
@@ -630,7 +673,8 @@ function geoHistoryMarkup(records) {
   }
   return [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) =>
     `<details class="sklad-geo-day" data-geo-day="${escapeHtml(date)}">
-      <summary>${escapeHtml(formatDateKey(date))} · записей: ${entries.length}</summary>
+      <summary>${escapeHtml(formatDateKey(date))} · записей: ${entries.length}${GEO_EXCLUDED_DATES.has(date)
+        ? " · не проверяется" : geoAddressFindings(entries).length ? " · проверьте адрес" : ""}</summary>
       ${[...entries].sort((a, b) => String(a.arrivalTime).localeCompare(String(b.arrivalTime))).map(record =>
         `<article class="sklad-geo-record"><p class="sklad-geo-employee">${escapeHtml(record.employee)}</p>
           <div class="sklad-geo-points">${geoHistoryPoint("Приход", record.arrivalTime, record.arrivalGeo)}
@@ -639,8 +683,29 @@ function geoHistoryMarkup(records) {
 }
 
 let lastGeoMarkup = "";
+let lastGeoNoticeSignature = "";
+function renderGeoNotice(records) {
+  if (!geoNotice || !geoNoticeDialog) return;
+  const findings = geoAddressFindings(records);
+  geoNotice.hidden = findings.length === 0;
+  if (!findings.length) {
+    if (geoNoticeDialog.open) geoNoticeDialog.close();
+    lastGeoNoticeSignature = "";
+    return;
+  }
+  const dates = [...new Set(findings.map(item => item.date))].map(formatDateKey);
+  document.querySelector("#geoNoticeText").textContent = `Проверьте адреса отметок за ${dates.join(", ")}.`;
+  const signature = JSON.stringify(findings);
+  if (signature !== lastGeoNoticeSignature) {
+    document.querySelector("#geoNoticeList").innerHTML = geoFindingsMarkup(findings);
+    if (!geoNoticeDialog.open) geoNoticeDialog.showModal();
+    lastGeoNoticeSignature = signature;
+  }
+}
+
 function renderGeoHistory(records) {
   if (!geoDays) return;
+  renderGeoNotice(records);
   const markup = geoHistoryMarkup(records);
   if (markup === lastGeoMarkup) return;
   const openDates = new Set([...geoDays.querySelectorAll("details[open]")].map(day => day.dataset.geoDay));
@@ -671,6 +736,8 @@ async function render() {
       setStatus(error.message, "error");
       if (geoDays) {
         geoDays.textContent = "Не удалось загрузить геопозиции. Повторите загрузку страницы.";
+        if (geoNotice) geoNotice.hidden = true;
+        if (geoNoticeDialog?.open) geoNoticeDialog.close();
         lastGeoMarkup = "";
       }
     }
