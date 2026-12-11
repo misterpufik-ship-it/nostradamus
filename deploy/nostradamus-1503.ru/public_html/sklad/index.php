@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261211-fbs-audit" />
+    <link rel="stylesheet" href="css/styles.css?v=20261211-errors-panel" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -118,10 +118,13 @@ $role = access_role($values);
         <?php if ($role === 'owner'): ?>
         <section class="records-section" id="payroll">
           <h2>Расчёт зарплаты</h2>
+          <div class="payroll-period-row">
           <div class="sklad-payroll-controls payroll-period">
             <button class="ghost-btn" type="button" id="previousPayPeriod">← 2 недели</button>
             <label>Начало периода (понедельник) <input id="payrollStart" type="date" required /></label>
             <button class="ghost-btn" type="button" id="nextPayPeriod">2 недели →</button>
+          </div>
+          <button id="workErrorsBtn" type="button" class="work-errors-button" aria-haspopup="dialog" aria-controls="workErrorsDialog"><span class="work-errors-dot" aria-hidden="true"></span><span id="workErrorsLabel">Проверка ошибок…</span><small>За выбранные 2 недели</small></button>
           </div>
           <form id="payrollForm">
             <fieldset id="payrollInputs" disabled>
@@ -167,22 +170,18 @@ $role = access_role($values);
             <button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить ФБС</button>
           </div>
           <p id="fbsStatus" role="status"></p>
-          <section aria-labelledby="fbsAuditTitle" class="sklad-fbs-audit">
-            <h3 id="fbsAuditTitle">Проверка времени по отгрузке ФБС</h3>
-            <p>Отметьте «Ушёл» перед поездкой и «Пришёл» после возвращения. Интервал 10 минут до приёмки и 10 минут после неё должен быть нерабочим.</p>
-            <div id="fbsAudit" aria-live="polite">Загрузка проверки…</div>
-          </section>
-          <?php if ($role === 'owner'): ?>
+          <?php if ($role === 'worker'): ?><button id="workErrorsBtn" type="button" class="work-errors-button" aria-haspopup="dialog" aria-controls="workErrorsDialog"><span class="work-errors-dot" aria-hidden="true"></span><span id="workErrorsLabel">Проверка ошибок…</span><small>За выбранные 2 недели</small></button><?php endif; ?>
           <section class="sklad-geo-history" aria-labelledby="geoHistoryTitle">
             <h3 id="geoHistoryTitle">Геопозиции по дням</h3>
             <p>Сохранённые адреса и координаты телефона при приходе и уходе. Нажмите на дату, чтобы раскрыть. Время — московское.</p>
+            <?php if ($role === 'owner'): ?>
             <div id="geoNotice" class="sklad-geo-notice" hidden>
               <p id="geoNoticeText" role="status"></p>
               <button id="showGeoNotice" class="ghost-btn" type="button">Посмотреть адреса</button>
             </div>
+            <?php endif; ?>
             <div id="geoDays" aria-live="polite"><p>Загрузка геопозиций…</p></div>
           </section>
-          <?php endif; ?>
           <div class="table-wrap">
             <table>
               <thead>
@@ -190,9 +189,7 @@ $role = access_role($values);
                   <th>Дата</th>
                   <th>Сотрудник</th>
                   <th>Пришел</th>
-                  <?php if ($role !== 'owner'): ?><th>Гео прихода</th><?php endif; ?>
                   <th>Ушел</th>
-                  <?php if ($role !== 'owner'): ?><th>Гео ухода</th><?php endif; ?>
                   <th>Итого</th>
                   <th>Недоработка</th>
                   <th>Переработка</th>
@@ -231,10 +228,16 @@ $role = access_role($values);
         <form method="dialog"><button class="btn btn-start">Понятно</button></form>
       </dialog>
       <?php endif; ?>
+      <dialog id="workErrorsDialog" class="sklad-geo-dialog work-errors-dialog" aria-labelledby="workErrorsTitle">
+        <h2 id="workErrorsTitle">Ошибки за 2 недели</h2>
+        <p id="workErrorsPeriod"></p>
+        <div id="workErrorsList"></div>
+        <form method="dialog"><button class="ghost-btn">Закрыть</button></form>
+      </dialog>
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261211-fbs-audit"></script>
+    <script src="js/app.js?v=20261211-errors-panel"></script>
   <?php endif; ?>
   </body>
 </html>

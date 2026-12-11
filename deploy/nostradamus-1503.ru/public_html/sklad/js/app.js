@@ -5,6 +5,12 @@ const API_BASE = "api";
 const finishDayBtn = document.querySelector("#finishDayBtn");
 const finishDayDialog = document.querySelector("#finishDayDialog");
 let dayClosed = false;
+let currentFbsAudit = null;
+let fbsAuditFailed = false;
+document.querySelector("#workErrorsBtn")?.addEventListener("click", () => {
+  const dialog = document.querySelector("#workErrorsDialog");
+  if (dialog && !dialog.open) dialog.showModal();
+});
 
 const arrivalBtn = document.querySelector("#arrivalBtn");
 const leaveBtn = document.querySelector("#leaveBtn");
@@ -471,6 +477,7 @@ async function loadPayPeriod() {
   const start = toDateKey(shiftedDate(selected, -((date.getDay() + 6) % 7)));
   const request = ++payrollRequest;
   payrollStart.value = start;
+  renderWorkErrors();
   payrollInputs.disabled = true;
   payrollResult.textContent = "";
   loadedStart = "";
@@ -664,7 +671,19 @@ function geoFindingsMarkup(findings) {
     <p>${escapeHtml(item.reason)}</p>${geoHistoryPoint(item.type, item.time, item.geo)}</li>`).join("");
 }
 
-function geoHistoryMarkup(records) {
+function fbsDayErrorsMarkup(findings) {
+  if (!findings.length) return "";
+  return `<section class="work-day-errors"><h4>Ошибки</h4>
+    <p>Некорректно время работы сотрудника по отгрузке ФБС</p>
+    <ul>${findings.map(f => `<li>Отправление ${escapeHtml(f.postingNumber)}: приёмка ${formatTime(f.acceptedAt)}; обязательное нерабочее окно ${formatTime(f.windowStart)}–${formatTime(f.windowEnd)} по Москве пересекает рабочие отметки.</li>`).join("")}</ul></section>`;
+}
+
+function fbsPeriodFindings(audit, start, end) {
+  return Object.entries(audit?.days || {}).filter(([date]) => date >= start && date <= end)
+    .sort(([a], [b]) => b.localeCompare(a));
+}
+
+function geoHistoryMarkup(records, audit = null) {
   if (!records.length) return "<p>Сохранённых отметок пока нет.</p>";
   const days = new Map();
   for (const record of records) {
@@ -673,12 +692,13 @@ function geoHistoryMarkup(records) {
   }
   return [...days.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) =>
     `<details class="sklad-geo-day" data-geo-day="${escapeHtml(date)}">
-      <summary>${escapeHtml(formatDateKey(date))} · записей: ${entries.length}${GEO_EXCLUDED_DATES.has(date)
+      <summary>${escapeHtml(formatDateKey(date))} · записей: ${entries.length}${audit?.days?.[date]?.length ? ` · ошибки ФБС: ${audit.days[date].length}` : ""}${GEO_EXCLUDED_DATES.has(date)
         ? " · не проверяется" : geoAddressFindings(entries).length ? " · проверьте адрес" : ""}</summary>
       ${[...entries].sort((a, b) => String(a.arrivalTime).localeCompare(String(b.arrivalTime))).map(record =>
         `<article class="sklad-geo-record"><p class="sklad-geo-employee">${escapeHtml(record.employee)}</p>
           <div class="sklad-geo-points">${geoHistoryPoint("Приход", record.arrivalTime, record.arrivalGeo)}
           ${geoHistoryPoint("Уход", record.leaveTime, record.leaveGeo)}</div></article>`).join("")}
+      ${fbsDayErrorsMarkup(audit?.days?.[date] || [])}
     </details>`).join("");
 }
 
@@ -706,7 +726,7 @@ function renderGeoNotice(records) {
 function renderGeoHistory(records) {
   if (!geoDays) return;
   renderGeoNotice(records);
-  const markup = geoHistoryMarkup(records);
+  const markup = geoHistoryMarkup(records, currentFbsAudit);
   if (markup === lastGeoMarkup) return;
   const openDates = new Set([...geoDays.querySelectorAll("details[open]")].map(day => day.dataset.geoDay));
   geoDays.innerHTML = markup;
@@ -714,35 +734,34 @@ function renderGeoHistory(records) {
   lastGeoMarkup = markup;
 }
 
-function fbsAuditMarkup(audit, selectedDate) {
-  const checked = audit.checkedAt ? `Последняя сверка: ${formatDateKey(formatterWorkDate.format(new Date(audit.checkedAt)))} ${formatTime(audit.checkedAt)} (Москва).` : "Сверка с Ozon ещё не выполнена.";
-  const days = Object.entries(audit.days || {}).sort(([a], [b]) => b.localeCompare(a));
-  const selected = days.find(([date]) => date === selectedDate);
-  const findingMarkup = ([date, findings]) => `<details class="sklad-fbs-day" ${date === selectedDate ? "open" : ""}>
-    <summary>${escapeHtml(formatDateKey(date))} — Некорректно время работы сотрудника по отгрузке ФБС</summary>
-    <ul>${findings.map(f => `<li>Отправление ${escapeHtml(f.postingNumber)}: приёмка ${formatTime(f.acceptedAt)}; обязательное нерабочее окно ${formatTime(f.windowStart)}–${formatTime(f.windowEnd)} по Москве пересекает рабочие отметки.</li>`).join("")}</ul>
-    <p>Информационная пометка. Часы и зарплата автоматически не изменяются.</p>
-  </details>`;
-  return `<p>${escapeHtml(checked)}</p>${audit.stale ? "<p>Данные приёмки требуют обновления. Отсутствие пометки пока не подтверждает корректность дня.</p>" : ""}
-    ${!selected ? `<p>За выбранный день ${escapeHtml(formatDateKey(selectedDate))} пересечений среди загруженных приёмок не найдено.</p>` : ""}
-    ${days.map(findingMarkup).join("")}`;
+function renderWorkErrors() {
+  const button = document.querySelector("#workErrorsBtn");
+  if (!button) return;
+  const today = formatterWorkDate.format(new Date());
+  const start = payrollStart?.value || toDateKey(shiftedDate(today, -((shiftedDate(today, 0).getDay() + 6) % 7)));
+  const end = toDateKey(shiftedDate(start, 13));
+  const days = fbsPeriodFindings(currentFbsAudit, start, end);
+  const count = days.reduce((total, [, findings]) => total + findings.length, 0);
+  const unavailable = fbsAuditFailed || !currentFbsAudit || currentFbsAudit.stale;
+  button.classList.toggle("has-errors", count > 0);
+  button.classList.toggle("is-unavailable", unavailable);
+  document.querySelector("#workErrorsLabel").textContent = count ? `Ошибки: ${count}` : unavailable ? "Проверка недоступна" : "Ошибок нет";
+  document.querySelector("#workErrorsPeriod").textContent = `${formatDateKey(start)} — ${formatDateKey(end)}`;
+  const markup = `${unavailable ? "<p>Сверка ФБС требует обновления. Показаны последние доступные результаты.</p>" : ""}
+    ${days.length ? days.map(([date, findings]) => `<details class="sklad-geo-day"><summary>${escapeHtml(formatDateKey(date))} · ошибок: ${findings.length}</summary>${fbsDayErrorsMarkup(findings)}</details>`).join("") : "<p>Ошибок по отгрузке ФБС за этот период не найдено.</p>"}`;
+  const list = document.querySelector("#workErrorsList");
+  if (list.dataset.markup !== markup) { list.innerHTML = markup; list.dataset.markup = markup; }
 }
 
-async function refreshFbsAudit(selectedDate) {
-  const target = document.querySelector("#fbsAudit");
-  if (!target) return;
+async function refreshFbsAudit() {
   try {
-    const audit = await requestJson(`${API_BASE}/fbs-audit`);
-    if (dateFilter.value !== selectedDate) return;
-    const markup = fbsAuditMarkup(audit, selectedDate);
-    if (target.dataset.markup !== markup) {
-      target.innerHTML = markup;
-      target.dataset.markup = markup;
-    }
-  } catch (error) {
-    target.textContent = "Не удалось проверить время ФБС. Повторите загрузку страницы.";
-    delete target.dataset.markup;
+    currentFbsAudit = await requestJson(`${API_BASE}/fbs-audit`);
+    fbsAuditFailed = false;
+  } catch {
+    fbsAuditFailed = true;
   }
+  renderWorkErrors();
+  if (payrollRecords !== null) renderGeoHistory(payrollRecords);
 }
 
 let renderRequest = 0;
@@ -752,7 +771,7 @@ async function render() {
   const selectedDate = dateFilter.value || formatterWorkDate.format(new Date());
   dateFilter.value = selectedDate;
   loadSettings(selectedDate);
-  refreshFbsAudit(selectedDate);
+  refreshFbsAudit();
   if (payrollStart) refreshPayrollTrips();
   let visibleRecords = [];
   let allRecords = [];
