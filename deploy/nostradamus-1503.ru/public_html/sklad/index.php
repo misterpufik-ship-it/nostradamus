@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261211-geo-notice" />
+    <link rel="stylesheet" href="css/styles.css?v=20261211-fbs-audit" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -167,6 +167,11 @@ $role = access_role($values);
             <button class="ghost-btn" id="saveFbsDelivery" type="button" disabled>Сохранить ФБС</button>
           </div>
           <p id="fbsStatus" role="status"></p>
+          <section aria-labelledby="fbsAuditTitle" class="sklad-fbs-audit">
+            <h3 id="fbsAuditTitle">Проверка времени по отгрузке ФБС</h3>
+            <p>Отметьте «Ушёл» перед поездкой и «Пришёл» после возвращения. Интервал 10 минут до приёмки и 10 минут после неё должен быть нерабочим.</p>
+            <div id="fbsAudit" aria-live="polite">Загрузка проверки…</div>
+          </section>
           <?php if ($role === 'owner'): ?>
           <section class="sklad-geo-history" aria-labelledby="geoHistoryTitle">
             <h3 id="geoHistoryTitle">Геопозиции по дням</h3>
@@ -229,7 +234,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261211-geo-notice"></script>
+    <script src="js/app.js?v=20261211-fbs-audit"></script>
   <?php endif; ?>
   </body>
 </html>

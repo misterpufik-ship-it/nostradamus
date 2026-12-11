@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/access.php';
+require __DIR__ . '/fbs-audit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -385,6 +386,13 @@ if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === '--init-db') {
     exit;
 }
 
+if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === '--fbs-audit') {
+    $pdo = db();
+    ensure_settings($pdo);
+    echo json_encode(fbs_audit(get_records($pdo, null, WORKER), PRIVATE_DIR . '/fbs-acceptances.json'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 start_access();
 $role = access_role(passwords());
 
@@ -483,6 +491,10 @@ try {
             'todayClosed' => setting($pdo, 'closed:' . work_now()->format('Y-m-d'), '') !== '',
             'fbsEditable' => $role === 'owner' || ($date === work_now()->format('Y-m-d') && setting($pdo, 'closed:' . $date, '') === ''),
         ]);
+    }
+
+    if ($method === 'GET' && $action === 'fbs-audit') {
+        send_json(200, fbs_audit(get_records($pdo, null, WORKER), PRIVATE_DIR . '/fbs-acceptances.json'));
     }
 
     if ($method === 'GET' && $action === 'records') {

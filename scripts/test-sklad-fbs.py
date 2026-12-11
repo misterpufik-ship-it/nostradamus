@@ -26,6 +26,7 @@ def main():
         code = re.sub(r'function db\(\): PDO\s*\{.*?\n\}\n',
                       'function db(): PDO { return sqlite_database(); }\n', code, count=1, flags=re.S)
         (root / 'api.php').write_text(code, encoding='utf-8')
+        (root / 'fbs-audit.php').write_bytes((SOURCE.parent / 'fbs-audit.php').read_bytes())
         (root / 'access.php').write_text("<?php\nconst PRIVATE_DIR = __DIR__; const WORKER = 'worker';\n"
                                        "function start_access() {} function passwords() {return [];}\n"
                                        "function access_role($v) {return $_GET['role'] ?? 'owner';}\n")

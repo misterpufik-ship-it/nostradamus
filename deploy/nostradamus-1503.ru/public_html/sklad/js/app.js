@@ -714,6 +714,37 @@ function renderGeoHistory(records) {
   lastGeoMarkup = markup;
 }
 
+function fbsAuditMarkup(audit, selectedDate) {
+  const checked = audit.checkedAt ? `Последняя сверка: ${formatDateKey(formatterWorkDate.format(new Date(audit.checkedAt)))} ${formatTime(audit.checkedAt)} (Москва).` : "Сверка с Ozon ещё не выполнена.";
+  const days = Object.entries(audit.days || {}).sort(([a], [b]) => b.localeCompare(a));
+  const selected = days.find(([date]) => date === selectedDate);
+  const findingMarkup = ([date, findings]) => `<details class="sklad-fbs-day" ${date === selectedDate ? "open" : ""}>
+    <summary>${escapeHtml(formatDateKey(date))} — Некорректно время работы сотрудника по отгрузке ФБС</summary>
+    <ul>${findings.map(f => `<li>Отправление ${escapeHtml(f.postingNumber)}: приёмка ${formatTime(f.acceptedAt)}; обязательное нерабочее окно ${formatTime(f.windowStart)}–${formatTime(f.windowEnd)} по Москве пересекает рабочие отметки.</li>`).join("")}</ul>
+    <p>Информационная пометка. Часы и зарплата автоматически не изменяются.</p>
+  </details>`;
+  return `<p>${escapeHtml(checked)}</p>${audit.stale ? "<p>Данные приёмки требуют обновления. Отсутствие пометки пока не подтверждает корректность дня.</p>" : ""}
+    ${!selected ? `<p>За выбранный день ${escapeHtml(formatDateKey(selectedDate))} пересечений среди загруженных приёмок не найдено.</p>` : ""}
+    ${days.map(findingMarkup).join("")}`;
+}
+
+async function refreshFbsAudit(selectedDate) {
+  const target = document.querySelector("#fbsAudit");
+  if (!target) return;
+  try {
+    const audit = await requestJson(`${API_BASE}/fbs-audit`);
+    if (dateFilter.value !== selectedDate) return;
+    const markup = fbsAuditMarkup(audit, selectedDate);
+    if (target.dataset.markup !== markup) {
+      target.innerHTML = markup;
+      target.dataset.markup = markup;
+    }
+  } catch (error) {
+    target.textContent = "Не удалось проверить время ФБС. Повторите загрузку страницы.";
+    delete target.dataset.markup;
+  }
+}
+
 let renderRequest = 0;
 
 async function render() {
@@ -721,6 +752,7 @@ async function render() {
   const selectedDate = dateFilter.value || formatterWorkDate.format(new Date());
   dateFilter.value = selectedDate;
   loadSettings(selectedDate);
+  refreshFbsAudit(selectedDate);
   if (payrollStart) refreshPayrollTrips();
   let visibleRecords = [];
   let allRecords = [];
