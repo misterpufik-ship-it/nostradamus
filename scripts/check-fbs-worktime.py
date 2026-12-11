@@ -18,6 +18,13 @@ REMOTE = '/home/m/mrpuffch/nostradamus-1503.ru'
 
 
 def remote_php(code):
+    if os.name != 'nt':
+        result = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20',
+                                 'mrpuffch@mrpuffch.beget.tech', '/usr/local/bin/php8.3'],
+                                input=('<?php\n' + code).encode(), capture_output=True, timeout=180)
+        if result.returncode:
+            raise RuntimeError('Remote FBS publication failed: ' + result.stderr.decode(errors='replace')[:500])
+        return result.stdout
     command = 'sudo -u deploy ssh -o BatchMode=yes -o ConnectTimeout=20 mrpuffch@mrpuffch.beget.tech ' + shlex.quote('/usr/local/bin/php8.3')
     result = subprocess.run(['ssh', '-i', str(Path.home() / '.ssh/codex_beget_vps_ed25519'),
                              '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', 'beget-deploy-new', command],
@@ -67,9 +74,10 @@ def collect(client, headers, now):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--publish', action='store_true')
+    ap.add_argument('--server', action='store_true', help='Run independently under the VPS timer')
     ap.add_argument('--acknowledge', action='store_true', help='Acknowledge only after notification was delivered')
     args = ap.parse_args()
-    state_dir = ROOT / 'backups' / 'fbs-audit'
+    state_dir = Path('/var/lib/nostradamus-fbs') if args.server else ROOT / 'backups' / 'fbs-audit'
     pending = state_dir / 'pending.json'
     acknowledged = state_dir / 'notified.json'
     if args.acknowledge:
@@ -77,7 +85,8 @@ def main():
         print('Notification acknowledged')
         return
     now = datetime.now(timezone.utc)
-    env = dotenv_values(Path.home() / 'OneDrive' / 'Рабочий стол' / 'Честный' / 'Api' / 'OZON' / '.env')
+    env_file = Path('/etc/nostradamus-fbs/ozon.env') if args.server else Path.home() / 'OneDrive' / 'Рабочий стол' / 'Честный' / 'Api' / 'OZON' / '.env'
+    env = dotenv_values(env_file)
     with httpx.Client(timeout=45) as client:
         acceptances = collect(client, {'Client-Id': env['OZON_CLIENT_ID'], 'Api-Key': env['OZON_API_KEY']}, now)
     if not args.publish:
@@ -102,6 +111,9 @@ require 'REMOTE/public_html/sklad/api.php';
 """.replace('REMOTE', REMOTE).replace('PAYLOAD', payload)
     report = json.loads(remote_php(code))
     state_dir.mkdir(parents=True, exist_ok=True)
+    if args.server:
+        print(json.dumps({'published': True, 'checkedAt': report['checkedAt'], 'daysWithFindings': len(report['days']), 'acceptancesRead': len(acceptances)}))
+        return
     previous = json.loads(acknowledged.read_text(encoding='utf-8')) if acknowledged.exists() else {}
     current = report['days']
     # Missing/failed reads never acknowledge or clear prior notifications.

@@ -1,0 +1,21 @@
+[Unit]
+Description=Nostradamus FBS acceptance and worktime audit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/nostradamus-fbs
+StateDirectory=nostradamus-fbs
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/nostradamus-fbs/venv/bin/python /opt/nostradamus-fbs/check-fbs-worktime.py --server --publish
+TimeoutStartSec=600
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ReadWritePaths=/var/lib/nostradamus-fbs
+
