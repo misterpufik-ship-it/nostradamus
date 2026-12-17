@@ -1,6 +1,6 @@
 """Exercise the real PHP API on disposable SQLite data; never connects to production."""
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -85,6 +85,11 @@ def main():
             request('settings', role='worker', date=today, payload={'fbs': False, 'fbsCount': 1}, expected=409)
             request('arrival', payload={}, expected=403)
             request('settings', date=old, payload={'name': 'no'}, expected=403)
+            now = datetime.now(ZoneInfo('Europe/Moscow')).date()
+            monday = now - timedelta(days=now.weekday())
+            assert request('payroll', role='worker', start=monday) == request('payroll', start=monday)
+            request('payroll', role='worker', start=monday, payload={}, expected=403)
+            request('payroll', role='worker', start=monday - timedelta(days=14), expected=403)
             payroll = request('payroll', start=old)
             assert payroll['tripCounts'] == {old: 3, neighbor: 1}
             with closing(sqlite3.connect(db_path)) as db:

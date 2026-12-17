@@ -412,7 +412,9 @@ try {
         send_json(200, ['ok' => true]);
     }
 
-    if (($action === 'payroll' && $role !== 'owner')
+    if (($action === 'payroll' && $role !== 'owner'
+            && !($role === 'worker' && $method === 'GET'
+                && ($_GET['start'] ?? '') === work_now()->modify('monday this week')->format('Y-m-d')))
         || (!in_array($action, ['payroll', 'settings'], true) && $method === 'POST' && $role !== 'worker')
         || ($method === 'DELETE' && $role !== 'owner')) {
         send_json(403, ['error' => 'Недостаточно прав.']);

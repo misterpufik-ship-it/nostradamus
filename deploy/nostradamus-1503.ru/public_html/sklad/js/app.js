@@ -267,6 +267,7 @@ function calculateWorked(record) {
   return Math.max(0, new Date(record.leaveTime) - new Date(record.arrivalTime));
 }
 
+const workerPayroll = document.querySelector("#payroll")?.dataset.view === "worker";
 const payrollStart = document.querySelector("#payrollStart");
 const payrollForm = document.querySelector("#payrollForm");
 const payrollInputs = document.querySelector("#payrollInputs");
@@ -370,7 +371,7 @@ function showPayrollWeeks(trips, overrides, counts = {}) {
       const key = toDateKey(date);
       const trip = Object.hasOwn(trips, key) ? tripEditor(key, counts[key] ?? 1) : "—";
       return `<tr data-pay-day="${key}"><th scope="row">${weekday.format(date)}<small>${formatDateKey(key)}</small></th>
-        <td>${dayEditor(overrides[key])}</td><td data-hours>—</td><td data-pay>—</td><td data-fbs-cell>${trip}</td></tr>`;
+        <td>${workerPayroll ? payrollDayLabels[overrides[key]?.kind ?? "auto"] : ""}<div ${workerPayroll ? "hidden" : ""}>${dayEditor(overrides[key])}</div></td><td data-hours>—</td><td data-pay>—</td><td data-fbs-cell>${trip}</td></tr>`;
     }).join("");
     return `<section class="payroll-week">
       <h3>Неделя ${week + 1} · ${formatDateKey(toDateKey(dates[0]))} — ${formatDateKey(toDateKey(dates[6]))}</h3>
@@ -457,6 +458,7 @@ function payrollUrl(start) {
 }
 
 async function refreshPayrollTrips() {
+  if (workerPayroll) return loadPayPeriod();
   if (!loadedStart || payrollInputs.disabled) return;
   const start = loadedStart;
   const request = payrollRequest;
@@ -471,7 +473,7 @@ async function refreshPayrollTrips() {
 }
 
 async function loadPayPeriod() {
-  const selected = payrollStart.value;
+  const selected = workerPayroll ? formatterWorkDate.format(new Date()) : payrollStart.value;
   if (!selected) return;
   const date = shiftedDate(selected, 0);
   const start = toDateKey(shiftedDate(selected, -((date.getDay() + 6) % 7)));
@@ -480,9 +482,11 @@ async function loadPayPeriod() {
   renderWorkErrors();
   payrollInputs.disabled = true;
   payrollResult.textContent = "";
-  loadedStart = "";
-  payrollWeeks.textContent = "";
-  document.querySelector("#payrollTotals").textContent = "";
+  if (!workerPayroll || loadedStart !== start) {
+    loadedStart = "";
+    payrollWeeks.textContent = "";
+    document.querySelector("#payrollTotals").textContent = "";
+  }
   payrollStatus.textContent = "Загрузка расчёта…";
   try {
     const data = await requestJson(payrollUrl(start));
@@ -501,7 +505,7 @@ async function loadPayPeriod() {
     payrollDailySalary.value = data.dailySalary ? String(data.dailySalary / 100) : "";
     showPayrollWeeks(data.trips, data.days ?? {}, data.tripCounts);
     renderPayroll();
-    payrollInputs.disabled = false;
+    payrollInputs.disabled = workerPayroll;
     payrollStatus.textContent = "";
   } catch (error) {
     if (request === payrollRequest) payrollStatus.textContent = error.message;
@@ -558,10 +562,10 @@ if (payrollStart) {
     } catch (error) {
       if (request === payrollRequest) payrollStatus.textContent = error.message;
     } finally {
-      if (request === payrollRequest) payrollInputs.disabled = false;
+      if (request === payrollRequest) payrollInputs.disabled = workerPayroll;
     }
   });
-  loadPayPeriod();
+  if (!workerPayroll) loadPayPeriod();
 }
 
 function isClosedRecord(record) {

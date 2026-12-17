@@ -39,7 +39,7 @@ $role = access_role($values);
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/styles.css?v=20261211-errors-panel" />
+    <link rel="stylesheet" href="css/styles.css?v=20261217-worker-pay" />
   </head>
   <body<?= $role ? ' class="sklad-dashboard-page"' : '' ?>>
   <?php if (!$role): ?>
@@ -115,21 +115,20 @@ $role = access_role($values);
           </article>
         </section>
 
-        <?php if ($role === 'owner'): ?>
-        <section class="records-section" id="payroll">
+        <section class="records-section" id="payroll" data-view="<?= $role ?>">
           <h2>Расчёт зарплаты</h2>
-          <div class="payroll-period-row">
+          <div class="payroll-period-row" <?= $role === 'worker' ? 'hidden style="display:none"' : '' ?>>
           <div class="sklad-payroll-controls payroll-period">
             <button class="ghost-btn" type="button" id="previousPayPeriod">← 2 недели</button>
             <label>Начало периода (понедельник) <input id="payrollStart" type="date" required /></label>
             <button class="ghost-btn" type="button" id="nextPayPeriod">2 недели →</button>
           </div>
-          <button id="workErrorsBtn" type="button" class="work-errors-button" aria-haspopup="dialog" aria-controls="workErrorsDialog"><span class="work-errors-dot" aria-hidden="true"></span><span id="workErrorsLabel">Проверка ошибок…</span><small>За выбранные 2 недели</small></button>
+          <?php if ($role === 'owner'): ?><button id="workErrorsBtn" type="button" class="work-errors-button" aria-haspopup="dialog" aria-controls="workErrorsDialog"><span class="work-errors-dot" aria-hidden="true"></span><span id="workErrorsLabel">Проверка ошибок…</span><small>За выбранные 2 недели</small></button><?php endif; ?>
           </div>
           <form id="payrollForm">
             <fieldset id="payrollInputs" disabled>
               <legend>Расчёт за период</legend>
-              <details class="payroll-settings">
+              <details class="payroll-settings" <?= $role === 'worker' ? 'hidden' : '' ?>>
                 <summary>Ставки и доплаты</summary>
               <div class="sklad-payroll-controls">
                 <label>Ставка, ₽/час <input id="hourlyRate" type="text" inputmode="decimal" maxlength="9" required /></label>
@@ -139,20 +138,19 @@ $role = access_role($values);
               </div>
                 <button class="ghost-btn" type="submit" name="saveSettings">Сохранить настройки</button>
               </details>
-              <p class="status">Раскройте отметку нужного дня, чтобы указать часы, больничный или отпуск.</p>
+              <?php if ($role === 'worker'): ?><p>Часы по отметкам учитываются после завершения смены.</p><?php else: ?><p class="status">Раскройте отметку нужного дня, чтобы указать часы, больничный или отпуск.</p><?php endif; ?>
               <div id="payrollWeeks"></div>
-              <label class="payroll-bonus"><input id="payrollBonus" type="checkbox" /> Начислить премию <output id="payrollBonusAmount"></output></label>
-              <p id="payrollBonusNote" class="status"></p>
+              <div <?= $role === 'worker' ? 'hidden' : '' ?>><label class="payroll-bonus"><input id="payrollBonus" type="checkbox" /> Начислить премию <output id="payrollBonusAmount"></output></label>
+              <p id="payrollBonusNote" class="status"></p></div>
               <dl id="payrollTotals" class="payroll-totals"></dl>
-              <div class="payroll-submit">
+              <div <?= $role === 'worker' ? 'hidden' : '' ?>><div class="payroll-submit">
                 <button class="btn btn-start" type="submit">Рассчитать зарплату</button>
                 <output id="payrollResult" aria-live="polite"></output>
               </div>
-            </fieldset>
+            </div></fieldset>
             <p id="payrollStatus" role="status"></p>
           </form>
         </section>
-        <?php endif; ?>
         <section class="records-section">
           <div class="section-toolbar">
             <h2>Отметки по дням</h2>
@@ -237,7 +235,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261211-errors-panel"></script>
+    <script src="js/app.js?v=20261217-worker-pay"></script>
   <?php endif; ?>
   </body>
 </html>
