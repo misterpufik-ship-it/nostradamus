@@ -514,12 +514,17 @@ async function loadPayPeriod() {
 
 if (payrollStart) {
   payrollStart.value = formatterWorkDate.format(new Date());
-  payrollStart.addEventListener("change", loadPayPeriod);
+  function changePayPeriod() {
+    if (!payrollStart.value) payrollStart.value = dateFilter.min;
+    loadPayPeriod();
+    render(false);
+  }
+  payrollStart.addEventListener("change", changePayPeriod);
   for (const [id, offset] of [["previousPayPeriod", -14], ["nextPayPeriod", 14]]) {
     document.querySelector("#" + id).addEventListener("click", () => {
       if (!payrollStart.value) return;
       payrollStart.value = toDateKey(shiftedDate(payrollStart.value, offset));
-      loadPayPeriod();
+      changePayPeriod();
     });
   }
   payrollForm.addEventListener("input", () => {
@@ -729,8 +734,9 @@ function renderGeoNotice(records) {
 
 function renderGeoHistory(records) {
   if (!geoDays) return;
-  renderGeoNotice(records);
-  const markup = geoHistoryMarkup(records, currentFbsAudit);
+  const periodRecords = records.filter(record => record.date >= dateFilter.min && record.date <= dateFilter.max);
+  renderGeoNotice(periodRecords);
+  const markup = geoHistoryMarkup(periodRecords, currentFbsAudit);
   if (markup === lastGeoMarkup) return;
   const openDates = new Set([...geoDays.querySelectorAll("details[open]")].map(day => day.dataset.geoDay));
   geoDays.innerHTML = markup;
@@ -770,13 +776,20 @@ async function refreshFbsAudit() {
 
 let renderRequest = 0;
 
-async function render() {
+async function render(refreshPayroll = true) {
   const request = ++renderRequest;
-  const selectedDate = dateFilter.value || formatterWorkDate.format(new Date());
+  const anchor = payrollStart.value || formatterWorkDate.format(new Date());
+  const monday = toDateKey(shiftedDate(anchor, -((shiftedDate(anchor, 0).getDay() + 6) % 7)));
+  dateFilter.min = monday;
+  dateFilter.max = toDateKey(shiftedDate(monday, 13));
+  document.querySelector("#marksPeriod").textContent = formatDateKey(monday) + " — " + formatDateKey(dateFilter.max);
+  const candidate = dateFilter.value || formatterWorkDate.format(new Date());
+  const selectedDate = candidate >= monday && candidate <= dateFilter.max ? candidate : monday;
+  if (payrollRecords !== null) renderGeoHistory(payrollRecords);
   dateFilter.value = selectedDate;
   loadSettings(selectedDate);
   refreshFbsAudit();
-  if (payrollStart) refreshPayrollTrips();
+  if (refreshPayroll) refreshPayrollTrips();
   let visibleRecords = [];
   let allRecords = [];
 

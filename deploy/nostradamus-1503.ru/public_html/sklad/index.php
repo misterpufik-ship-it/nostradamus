@@ -151,9 +151,9 @@ $role = access_role($values);
             <p id="payrollStatus" role="status"></p>
           </form>
         </section>
-        <section class="records-section">
+        <details class="records-section">
+          <summary><strong>Отметки по дням</strong> · <span id="marksPeriod"></span></summary>
           <div class="section-toolbar">
-            <h2>Отметки по дням</h2>
             <div class="toolbar-actions">
               <input id="dateFilter" type="date" aria-label="Выбрать дату" />
               <?php if ($role === 'owner'): ?><button class="ghost-btn sklad-clear-day" id="clearDayBtn" type="button">Очистить выбранный день</button><?php endif; ?>
@@ -197,7 +197,7 @@ $role = access_role($values);
             </table>
           </div>
           <footer class="sklad-map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></footer>
-        </section>
+        </details>
         <?php if ($role === 'worker'): ?>
         <details class="sklad-employee-settings">
           <summary>Настройки сотрудника</summary>
@@ -235,7 +235,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261217-worker-history"></script>
+    <script src="js/app.js?v=marks-period-1"></script>
   <?php endif; ?>
   </body>
 </html>

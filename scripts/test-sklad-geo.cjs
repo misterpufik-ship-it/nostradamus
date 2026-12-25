@@ -85,3 +85,15 @@ context.geoNotice = null;
 context.renderGeoNotice([record]); // worker page never opens the admin dialog
 assert.equal(opens, 2);
 console.log('PASS: accepted warehouse; formatting variants; street/house/city mismatch; exact date exclusion; missing address; dialog lifecycle and role guard');
+
+context.geoDays = { innerHTML: '', querySelectorAll: () => [] };
+context.dateFilter = { min: '2026-12-07', max: '2026-12-20' };
+context.currentFbsAudit = null;
+vm.runInContext(source.slice(source.indexOf('function renderGeoHistory('), source.indexOf('function renderWorkErrors(')), context);
+const boundaryRecords = ['2026-12-06', '2026-12-07', '2026-12-20', '2026-12-21'].map(date => ({ ...record, date }));
+context.renderGeoHistory(boundaryRecords);
+assert.deepEqual([...context.geoDays.innerHTML.matchAll(/data-geo-day="([^"]+)"/g)].map(match => match[1]), ['2026-12-20', '2026-12-07']);
+context.dateFilter = { min: '2026-12-21', max: '2027-01-03' };
+context.renderGeoHistory(boundaryRecords);
+assert.deepEqual([...context.geoDays.innerHTML.matchAll(/data-geo-day="([^"]+)"/g)].map(match => match[1]), ['2026-12-21']);
+console.log('PASS: marks history follows period changes and includes both boundaries');
