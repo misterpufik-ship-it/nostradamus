@@ -473,7 +473,7 @@ async function refreshPayrollTrips() {
 }
 
 async function loadPayPeriod() {
-  const selected = workerPayroll ? formatterWorkDate.format(new Date()) : payrollStart.value;
+  const selected = payrollStart.value;
   if (!selected) return;
   const date = shiftedDate(selected, 0);
   const start = toDateKey(shiftedDate(selected, -((date.getDay() + 6) % 7)));

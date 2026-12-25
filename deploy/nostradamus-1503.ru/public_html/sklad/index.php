@@ -117,7 +117,7 @@ $role = access_role($values);
 
         <section class="records-section" id="payroll" data-view="<?= $role ?>">
           <h2>Расчёт зарплаты</h2>
-          <div class="payroll-period-row" <?= $role === 'worker' ? 'hidden style="display:none"' : '' ?>>
+          <div class="payroll-period-row">
           <div class="sklad-payroll-controls payroll-period">
             <button class="ghost-btn" type="button" id="previousPayPeriod">← 2 недели</button>
             <label>Начало периода (понедельник) <input id="payrollStart" type="date" required /></label>
@@ -235,7 +235,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=20261217-worker-pay"></script>
+    <script src="js/app.js?v=20261217-worker-history"></script>
   <?php endif; ?>
   </body>
 </html>

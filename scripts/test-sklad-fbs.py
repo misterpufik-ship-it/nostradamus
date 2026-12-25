@@ -89,7 +89,8 @@ def main():
             monday = now - timedelta(days=now.weekday())
             assert request('payroll', role='worker', start=monday) == request('payroll', start=monday)
             request('payroll', role='worker', start=monday, payload={}, expected=403)
-            request('payroll', role='worker', start=monday - timedelta(days=14), expected=403)
+            assert request('payroll', role='worker', start=old) == request('payroll', start=old)
+            request('payroll', role='worker', start=old, payload={}, expected=403)
             payroll = request('payroll', start=old)
             assert payroll['tripCounts'] == {old: 3, neighbor: 1}
             with closing(sqlite3.connect(db_path)) as db:
