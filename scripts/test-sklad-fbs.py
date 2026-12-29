@@ -105,6 +105,14 @@ def main():
                 assert db.execute('SELECT setting_value FROM sklad_settings WHERE setting_key=?', ('payroll_day:' + old,)).fetchone() == (preserved['payroll_day:' + old],)
             request('settings', date=old, payload={'fbs': False, 'fbsCount': 3})
             assert old not in request('payroll', start=old)['tripCounts']
+            request('client-error', role='worker', payload={'operation': 'finish', 'reason': 'geo_denied'})
+            with closing(sqlite3.connect(root / 'errors.sqlite')) as log:
+                assert log.execute("SELECT SUM(count) FROM errors WHERE role='worker' AND action='payroll' AND status=403").fetchone()[0] >= 2
+                assert log.execute("SELECT count FROM errors WHERE action='finish' AND status=0 AND reason='geo_denied'").fetchone() == (1,)
+                log.execute("UPDATE errors SET minute='2000-01-01' WHERE action='finish'")
+                log.commit()
+                request('client-error', role='worker', payload={'operation': 'leave', 'reason': 'geo_timeout'})
+                assert not log.execute("SELECT 1 FROM errors WHERE minute='2000-01-01'").fetchone()
             print('PASS: legacy data; owner/worker counts; limits and roles; close day; quantity x rate; unchanged hours/day overrides')
         finally:
             server.terminate()

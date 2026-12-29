@@ -238,13 +238,21 @@ async function getGeoPosition() {
   return { latitude, longitude };
 }
 
-async function requireGeoPosition(actionName, purpose = "arrival") {
+async function requireGeoPosition(actionName, purpose = "arrival", operation = purpose) {
   setStatus("Проверяю подключение…");
+  let checkingPosition = false;
   try {
     await requestJson(`${API_BASE}/connection?purpose=${purpose}`);
     setStatus(`Получаю геопозицию ${actionName}…`);
+    checkingPosition = true;
     return await getGeoPosition();
   } catch (error) {
+    if (checkingPosition) {
+      const reason = ({ 1: "geo_denied", 2: "geo_unavailable", 3: "geo_timeout" })[error.code] || "geo_unsupported";
+      requestJson("api.php?action=client-error", {
+        method: "POST", body: JSON.stringify({ operation, reason }),
+      }).catch(() => {});
+    }
     const messages = {
       1: "Доступ к геопозиции заблокирован. Проверьте разрешения сайта и службы геолокации в настройках устройства.",
       2: "Устройство не смогло определить координаты. Включите службы геолокации и попробуйте снова.",
@@ -965,7 +973,7 @@ finishDayDialog?.addEventListener("close", async () => {
     const records = await loadRecords(date);
     let geo = null;
     if (records.some(record => !record.leaveTime)) {
-      geo = await requireGeoPosition("завершения дня", "leave");
+      geo = await requireGeoPosition("завершения дня", "leave", "finish");
       if (!geo) return;
     }
     await requestJson(`${API_BASE}/finish`, {

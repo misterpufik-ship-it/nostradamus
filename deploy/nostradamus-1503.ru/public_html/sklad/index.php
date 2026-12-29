@@ -235,7 +235,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=marks-period-1"></script>
+    <script src="js/app.js?v=diagnostics-1"></script>
   <?php endif; ?>
   </body>
 </html>

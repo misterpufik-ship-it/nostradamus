@@ -7,8 +7,38 @@ require __DIR__ . '/fbs-audit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+function log_sklad_error(string $action, int $status, string $reason): void
+{
+    global $role;
+    $actions = ['connection', 'settings', 'records', 'payroll', 'finish', 'arrival', 'leave', 'fbs-audit', 'client-error'];
+    $action = in_array($action, $actions, true) ? $action : 'unknown';
+    $method = $_SERVER['REQUEST_METHOD'] ?? '';
+    $now = work_now();
+    try {
+        $log = new PDO('sqlite:' . PRIVATE_DIR . '/errors.sqlite', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 1,
+        ]);
+        $log->exec('CREATE TABLE IF NOT EXISTS errors (minute TEXT, role TEXT, method TEXT, action TEXT, status INTEGER, reason TEXT, count INTEGER,
+            PRIMARY KEY (minute, role, method, action, status, reason))');
+        $log->beginTransaction();
+        $log->prepare('DELETE FROM errors WHERE minute < ?')->execute([$now->modify('-9 days')->format('Y-m-d')]);
+        $log->prepare('INSERT INTO errors VALUES (?, ?, ?, ?, ?, ?, 1)
+            ON CONFLICT (minute, role, method, action, status, reason) DO UPDATE SET count = count + 1')->execute([
+            $now->format('Y-m-d H:i'), $role ?: 'guest', in_array($method, ['GET', 'POST', 'DELETE'], true) ? $method : 'other',
+            $action, $status, $reason,
+        ]);
+        $log->commit();
+    } catch (Throwable $failure) {
+        error_log('sklad: diagnostic journal unavailable');
+    }
+}
+
 function send_json(int $statusCode, array $payload): void
 {
+    if ($statusCode >= 400) {
+        $action = $_GET['action'] ?? '';
+        log_sklad_error(is_string($action) ? $action : '', $statusCode, $payload['error'] ?? 'Ошибка API');
+    }
     http_response_code($statusCode);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -404,6 +434,15 @@ try {
     $action = $_GET['action'] ?? '';
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+    if ($action === 'client-error' && $method === 'POST' && $role === 'worker') {
+        $report = read_json();
+        if (!in_array($report['operation'] ?? null, ['arrival', 'leave', 'finish'], true)
+            || !in_array($report['reason'] ?? null, ['geo_denied', 'geo_unavailable', 'geo_timeout', 'geo_unsupported'], true)) {
+            send_json(400, ['error' => 'Некорректная диагностика.']);
+        }
+        log_sklad_error($report['operation'], 0, $report['reason']);
+        send_json(200, ['ok' => true]);
+    }
     if ($action === 'connection' && $method === 'GET') {
         if ($role !== 'worker') {
             send_json(403, ['error' => 'Недостаточно прав.']);
