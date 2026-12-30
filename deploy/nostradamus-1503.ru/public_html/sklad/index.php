@@ -219,13 +219,6 @@ $role = access_role($values);
         <form method="dialog"><button class="ghost-btn">Понятно</button></form>
       </dialog>
       <?php endif; ?>
-      <?php if ($role === 'worker'): ?>
-      <dialog id="vpnBlockedDialog" class="sklad-vpn-dialog">
-        <h2>Выключите VPN</h2>
-        <p>Обнаружен VPN или приватный ретранслятор. Отключите его и повторите отметку. Рабочая смена не открыта.</p>
-        <form method="dialog"><button class="btn btn-start">Понятно</button></form>
-      </dialog>
-      <?php endif; ?>
       <dialog id="workErrorsDialog" class="sklad-geo-dialog work-errors-dialog" aria-labelledby="workErrorsTitle">
         <h2 id="workErrorsTitle">Ошибки за 2 недели</h2>
         <p id="workErrorsPeriod"></p>
@@ -235,7 +228,7 @@ $role = access_role($values);
       <div id="skladToast" class="sklad-toast" role="status"></div>
     </main>
 
-    <script src="js/app.js?v=diagnostics-1"></script>
+    <script src="js/app.js?v=geo-only-1"></script>
   <?php endif; ?>
   </body>
 </html>
